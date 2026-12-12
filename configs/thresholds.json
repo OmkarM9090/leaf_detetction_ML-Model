@@ -1,0 +1,16 @@
+{
+  "version": "1.0.0",
+  "calibrated": true,
+  "calibration_samples": 892,
+  "calibration_ood_samples": 1,
+  "leaf_gate": {
+    "reject_threshold": 0.25,
+    "accept_threshold": 0.904
+  },
+  "disease_gate": {
+    "temperature": 0.8247,
+    "min_confidence": 0.5229,
+    "min_margin": 0.1896,
+    "max_ood_distance": 0.3
+  }
+}

@@ -1,0 +1,220 @@
+# LeafGuard AI — Data Cleaning & Preparation Report
+
+- **Total candidate files:** 11567
+- **Total clean samples:** 11457
+- **Corrupt / invalid quarantined:** 0
+- **Exact duplicates quarantined:** 13
+- **Near duplicates grouped:** 281
+- **Label conflicts quarantined:** 104
+- **Cross-split leakage quarantined:** 2
+
+## Split Counts
+- `cal`: 892
+- `cal_ood`: 1
+- `test_controlled`: 888
+- `test_field`: 222
+- `test_ood`: 1
+- `train`: 8109
+- `val`: 1344
+
+## Class Counts by Split
+### `cal`
+- `apple_black_rot`: 18
+- `apple_cedar_apple_rust`: 18
+- `apple_healthy`: 23
+- `apple_scab`: 18
+- `blueberry_healthy`: 18
+- `cherry_healthy`: 18
+- `cherry_powdery_mildew`: 18
+- `corn_common_rust`: 20
+- `corn_gray_leaf_spot`: 18
+- `corn_healthy`: 22
+- `corn_northern_leaf_blight`: 18
+- `grape_black_rot`: 18
+- `grape_esca`: 18
+- `grape_healthy`: 21
+- `grape_leaf_blight`: 18
+- `non_leaf_hard_negatives`: 40
+- `non_leaf_ordinary`: 118
+- `non_leaf_plain_bg_objects`: 17
+- `orange_citrus_greening`: 18
+- `peach_bacterial_spot`: 18
+- `peach_healthy`: 20
+- `pepper_bell_bacterial_spot`: 18
+- `pepper_bell_healthy`: 22
+- `potato_early_blight`: 20
+- `potato_healthy`: 15
+- `potato_late_blight`: 20
+- `raspberry_healthy`: 18
+- `soybean_healthy`: 18
+- `squash_powdery_mildew`: 19
+- `strawberry_healthy`: 21
+- `strawberry_leaf_scorch`: 18
+- `tomato_bacterial_spot`: 20
+- `tomato_early_blight`: 20
+- `tomato_healthy`: 20
+- `tomato_late_blight`: 20
+- `tomato_leaf_mold`: 18
+- `tomato_mosaic_virus`: 18
+- `tomato_septoria_leaf_spot`: 18
+- `tomato_spider_mites`: 18
+- `tomato_target_spot`: 18
+- `tomato_yellow_leaf_curl_virus`: 18
+### `cal_ood`
+- `ood_leaf_plantdoc_Tomato two spotted spider mites leaf`: 1
+### `test_controlled`
+- `apple_black_rot`: 18
+- `apple_cedar_apple_rust`: 18
+- `apple_healthy`: 22
+- `apple_scab`: 18
+- `blueberry_healthy`: 17
+- `cherry_healthy`: 17
+- `cherry_powdery_mildew`: 18
+- `corn_common_rust`: 22
+- `corn_gray_leaf_spot`: 18
+- `corn_healthy`: 23
+- `corn_northern_leaf_blight`: 18
+- `grape_black_rot`: 18
+- `grape_esca`: 18
+- `grape_healthy`: 20
+- `grape_leaf_blight`: 18
+- `non_leaf_hard_negatives`: 40
+- `non_leaf_ordinary`: 117
+- `non_leaf_plain_bg_objects`: 17
+- `orange_citrus_greening`: 18
+- `peach_bacterial_spot`: 18
+- `peach_healthy`: 21
+- `pepper_bell_bacterial_spot`: 18
+- `pepper_bell_healthy`: 21
+- `potato_early_blight`: 20
+- `potato_healthy`: 16
+- `potato_late_blight`: 20
+- `raspberry_healthy`: 18
+- `soybean_healthy`: 18
+- `squash_powdery_mildew`: 18
+- `strawberry_healthy`: 22
+- `strawberry_leaf_scorch`: 18
+- `tomato_bacterial_spot`: 20
+- `tomato_early_blight`: 19
+- `tomato_healthy`: 20
+- `tomato_late_blight`: 20
+- `tomato_leaf_mold`: 18
+- `tomato_mosaic_virus`: 18
+- `tomato_septoria_leaf_spot`: 18
+- `tomato_spider_mites`: 17
+- `tomato_target_spot`: 18
+- `tomato_yellow_leaf_curl_virus`: 17
+### `test_field`
+- `apple_cedar_apple_rust`: 10
+- `apple_healthy`: 9
+- `apple_scab`: 10
+- `blueberry_healthy`: 10
+- `cherry_healthy`: 9
+- `corn_common_rust`: 10
+- `corn_gray_leaf_spot`: 3
+- `corn_northern_leaf_blight`: 10
+- `grape_black_rot`: 8
+- `grape_healthy`: 12
+- `peach_healthy`: 9
+- `pepper_bell_bacterial_spot`: 9
+- `pepper_bell_healthy`: 8
+- `potato_early_blight`: 6
+- `potato_late_blight`: 5
+- `raspberry_healthy`: 6
+- `soybean_healthy`: 8
+- `squash_powdery_mildew`: 6
+- `strawberry_healthy`: 8
+- `tomato_bacterial_spot`: 8
+- `tomato_early_blight`: 9
+- `tomato_healthy`: 8
+- `tomato_late_blight`: 10
+- `tomato_leaf_mold`: 6
+- `tomato_mosaic_virus`: 10
+- `tomato_septoria_leaf_spot`: 10
+- `tomato_yellow_leaf_curl_virus`: 5
+### `test_ood`
+- `ood_leaf_plantdoc_Tomato two spotted spider mites leaf`: 1
+### `train`
+- `apple_black_rot`: 126
+- `apple_cedar_apple_rust`: 192
+- `apple_healthy`: 217
+- `apple_scab`: 195
+- `blueberry_healthy`: 204
+- `cherry_healthy`: 167
+- `cherry_powdery_mildew`: 125
+- `corn_common_rust`: 212
+- `corn_gray_leaf_spot`: 176
+- `corn_healthy`: 157
+- `corn_northern_leaf_blight`: 271
+- `grape_black_rot`: 173
+- `grape_esca`: 126
+- `grape_healthy`: 189
+- `grape_leaf_blight`: 125
+- `non_leaf_hard_negatives`: 279
+- `non_leaf_ordinary`: 822
+- `non_leaf_plain_bg_objects`: 188
+- `orange_citrus_greening`: 126
+- `peach_bacterial_spot`: 126
+- `peach_healthy`: 222
+- `pepper_bell_bacterial_spot`: 169
+- `pepper_bell_healthy`: 191
+- `potato_early_blight`: 225
+- `potato_healthy`: 106
+- `potato_late_blight`: 213
+- `raspberry_healthy`: 217
+- `soybean_healthy`: 172
+- `squash_powdery_mildew`: 226
+- `strawberry_healthy`: 217
+- `strawberry_leaf_scorch`: 125
+- `tomato_bacterial_spot`: 215
+- `tomato_early_blight`: 199
+- `tomato_healthy`: 187
+- `tomato_late_blight`: 212
+- `tomato_leaf_mold`: 196
+- `tomato_mosaic_virus`: 159
+- `tomato_septoria_leaf_spot`: 237
+- `tomato_spider_mites`: 122
+- `tomato_target_spot`: 126
+- `tomato_yellow_leaf_curl_virus`: 177
+### `val`
+- `apple_black_rot`: 18
+- `apple_cedar_apple_rust`: 31
+- `apple_healthy`: 43
+- `apple_scab`: 31
+- `blueberry_healthy`: 45
+- `cherry_healthy`: 25
+- `cherry_powdery_mildew`: 18
+- `corn_common_rust`: 32
+- `corn_gray_leaf_spot`: 32
+- `corn_healthy`: 22
+- `corn_northern_leaf_blight`: 50
+- `grape_black_rot`: 27
+- `grape_esca`: 18
+- `grape_healthy`: 37
+- `grape_leaf_blight`: 18
+- `non_leaf_hard_negatives`: 40
+- `non_leaf_ordinary`: 118
+- `non_leaf_plain_bg_objects`: 11
+- `orange_citrus_greening`: 18
+- `peach_bacterial_spot`: 18
+- `peach_healthy`: 41
+- `pepper_bell_bacterial_spot`: 37
+- `pepper_bell_healthy`: 35
+- `potato_early_blight`: 44
+- `potato_healthy`: 15
+- `potato_late_blight`: 41
+- `raspberry_healthy`: 39
+- `soybean_healthy`: 28
+- `squash_powdery_mildew`: 41
+- `strawberry_healthy`: 38
+- `strawberry_leaf_scorch`: 18
+- `tomato_bacterial_spot`: 44
+- `tomato_early_blight`: 33
+- `tomato_healthy`: 27
+- `tomato_late_blight`: 40
+- `tomato_leaf_mold`: 31
+- `tomato_mosaic_virus`: 29
+- `tomato_septoria_leaf_spot`: 41
+- `tomato_spider_mites`: 18
+- `tomato_target_spot`: 18
+- `tomato_yellow_leaf_curl_virus`: 34

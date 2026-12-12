@@ -1,0 +1,8 @@
+# Runtime-only minimal dependencies for serving LeafGuard AI
+torch>=2.10.0
+torchvision>=0.25.0
+pillow>=10.4.0
+numpy>=2.0.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.12

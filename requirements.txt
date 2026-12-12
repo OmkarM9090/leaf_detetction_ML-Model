@@ -1,0 +1,7 @@
+# Full training, evaluation, and testing dependencies
+-r requirements-runtime.txt
+scikit-learn>=1.5.0
+scipy>=1.13.0
+requests>=2.32.0
+pytest>=8.3.0
+httpx>=0.27.0

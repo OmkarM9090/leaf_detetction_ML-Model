@@ -1,0 +1,43 @@
+# Python environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+node_modules/
+dist/
+*.tsbuildinfo
+dist_package/
+
+# Data & Caches (never commit raw/processed datasets or private images)
+data/
+*.zip
+*.tar.gz
+*.part
+*.tmp
+.cache/
+huggingface/
+torch_cache/
+notebooks/.ipynb_checkpoints/
+
+# Logs & Temp
+logs/
+*.log
+.DS_Store
+Thumbs.db
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Training checkpoints (only final compact inference artifact in artifacts/ is allowed if <15MB)
+checkpoints/
+runs/
+*.ckpt
+*.optimizer.pt
