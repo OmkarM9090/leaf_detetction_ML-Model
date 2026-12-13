@@ -1,0 +1,12 @@
+{
+  "manifest_version": "1.0.0",
+  "model_version": "leafguard-mv3small-v2.0.0",
+  "artifact_filename": "leafguard_mv3small.pt",
+  "sha256": "db5aa34cd610d7fe1af6e3219450e5d52174bfc52e9c2d041f4536ac424ee1c2",
+  "bytes": 4837442,
+  "backbone": "mobilenet_v3_small",
+  "num_disease_classes": 38,
+  "labels_version": "2.0.0",
+  "image_size": 224,
+  "format": "pytorch_weights_only_pt"
+}

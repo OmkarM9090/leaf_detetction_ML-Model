@@ -193,15 +193,43 @@ def load_inference_bundle(
     config_path: Path | None = None,
     labels_path: Path | None = None,
     thresholds_path: Path | None = None,
+    manifest_path: Path | None = None,
     device: str = "cpu",
+    verify_manifest: bool = True,
 ) -> InferenceBundle:
-    """Load weights_only state_dict safely and prepare deterministic inference bundle."""
+    """Load weights_only state_dict safely, verify manifest & schema compatibility, and prepare inference bundle."""
     cfg = load_model_config(config_path)
     labels = load_labels_config(labels_path)
     thresholds = load_thresholds_config(thresholds_path)
+
+    if len(labels["disease_classes"]) != cfg["num_disease_classes"]:
+        raise ValueError(
+            f"Config mismatch: model_config num_disease_classes={cfg['num_disease_classes']} "
+            f"!= labels.json count={len(labels['disease_classes'])}."
+        )
+
     w_path = weights_path or (ARTIFACTS_DIR / "leafguard_mv3small.pt")
     if not w_path.exists():
         raise FileNotFoundError(f"Model artifact not found: {w_path}")
+
+    actual_sha256 = compute_sha256(w_path)
+    actual_bytes = w_path.stat().st_size
+
+    m_path = manifest_path or (w_path.parent / "manifest.json")
+    if verify_manifest and m_path.exists():
+        manifest = load_json(m_path)
+        if manifest.get("sha256") and manifest["sha256"] != actual_sha256:
+            raise ValueError(
+                f"Artifact SHA-256 mismatch: expected {manifest['sha256'][:12]}, got {actual_sha256[:12]}."
+            )
+        if manifest.get("model_version") and manifest["model_version"] != cfg["model_version"]:
+            raise ValueError(
+                f"Model version mismatch: manifest={manifest['model_version']} != config={cfg['model_version']}."
+            )
+        if manifest.get("num_disease_classes") and int(manifest["num_disease_classes"]) != cfg["num_disease_classes"]:
+            raise ValueError(
+                f"Class count mismatch: manifest={manifest['num_disease_classes']} != config={cfg['num_disease_classes']}."
+            )
 
     state = torch.load(io.BytesIO(w_path.read_bytes()), map_location=device, weights_only=True)
     prototypes = state.pop("ood_prototypes", None)
@@ -222,8 +250,8 @@ def load_inference_bundle(
         thresholds=thresholds,
         transform=build_eval_transform(cfg),
         prototypes=prototypes.to(device) if prototypes is not None else None,
-        artifact_sha256=compute_sha256(w_path),
-        artifact_bytes=w_path.stat().st_size,
+        artifact_sha256=actual_sha256,
+        artifact_bytes=actual_bytes,
     )
 
 

@@ -70,6 +70,57 @@ def hamming_distance_hex(h1: str, h2: str) -> int:
     return (int(h1, 16) ^ int(h2, 16)).bit_count()
 
 
+class _UnionFind:
+    """Disjoint-set structure for transitive near-duplicate group clustering."""
+
+    def __init__(self, n: int) -> None:
+        self.parent = list(range(n))
+
+    def find(self, x: int) -> int:
+        while self.parent[x] != x:
+            self.parent[x] = self.parent[self.parent[x]]
+            x = self.parent[x]
+        return x
+
+    def union(self, a: int, b: int) -> None:
+        ra, rb = self.find(a), self.find(b)
+        if ra != rb:
+            if ra < rb:
+                self.parent[rb] = ra
+            else:
+                self.parent[ra] = rb
+
+
+def cluster_near_duplicates(records: list[SampleRecord], threshold: int = 4) -> int:
+    """Merge transitive near-duplicates (dHash Hamming <= threshold) and shared group_ids."""
+    n = len(records)
+    if n < 2:
+        return 0
+    uf = _UnionFind(n)
+    gid_first: dict[str, int] = {}
+    for i, rec in enumerate(records):
+        if rec.group_id in gid_first:
+            uf.union(gid_first[rec.group_id], i)
+        else:
+            gid_first[rec.group_id] = i
+
+    hashes = [int(r.phash, 16) for r in records]
+    merged = 0
+    for i in range(n):
+        hi = hashes[i]
+        for j in range(i + 1, n):
+            if (hi ^ hashes[j]).bit_count() <= threshold:
+                if uf.find(i) != uf.find(j):
+                    uf.union(i, j)
+                    merged += 1
+
+    for i, rec in enumerate(records):
+        root = uf.find(i)
+        if root != i:
+            rec.group_id = records[root].group_id
+    return merged
+
+
 def validate_and_decode_image(path: Path, min_side: int = 32) -> tuple[Image.Image | None, str, str | None]:
     """Validate file signature, decode fully, EXIF-transpose, convert to RGB, and return (img, sha256, error)."""
     try:
@@ -714,6 +765,9 @@ def prepare_datasets(
             )
         else:
             filtered_records.append(r)
+
+    # Ensure transitive near-duplicate clusters share a single group_id before splitting
+    cluster_near_duplicates(filtered_records, threshold=4)
 
     # Assign splits
     assign_group_splits(filtered_records, seed=seed)

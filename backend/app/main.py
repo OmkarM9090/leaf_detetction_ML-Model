@@ -5,14 +5,16 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import logging
 import os
 import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -32,7 +34,12 @@ from ml.model import (
 Image.MAX_IMAGE_PIXELS = 20_000_000
 ImageFile.LOAD_TRUNCATED_IMAGES = False
 
+logger = logging.getLogger("leafguard.api")
+if not logger.handlers:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MiB
+MIN_IMAGE_DIM = 16
 MAX_CONCURRENT_INFERENCE = int(os.getenv("LEAFGUARD_MAX_CONCURRENCY", "4"))
 DEFAULT_DEVICE = os.getenv("LEAFGUARD_DEVICE", "cpu")
 EVAL_REPORT_PATH = ROOT_DIR / "reports" / "evaluation_report.json"
@@ -81,9 +88,11 @@ async def lifespan(_app: FastAPI):
         _warmup_bundle(bundle, state.device)
         state.bundle = bundle
         state.load_error = None
+        logger.info("model_loaded version=%s sha256=%s", bundle.config["model_version"], bundle.artifact_sha256[:12])
     except Exception as exc:
         state.bundle = None
         state.load_error = f"{type(exc).__name__}: {exc}"
+        logger.error("model_load_failed error=%s", state.load_error)
     yield
     state.bundle = None
 
@@ -109,6 +118,15 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def request_id_middleware(request: Request, call_next):
+    req_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+    request.state.request_id = req_id
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = req_id
+    return response
+
+
 def _check_magic_bytes(raw: bytes) -> bool:
     is_jpeg = raw[:3] == b"\xff\xd8\xff"
     is_png = raw[:8] == b"\x89PNG\r\n\x1a\n"
@@ -127,9 +145,14 @@ def _decode_safe_rgb(raw: bytes) -> tuple[Image.Image, list[str]]:
     with Image.open(io.BytesIO(raw)) as im:
         im.verify()
     with Image.open(io.BytesIO(raw)) as im:
+        if getattr(im, "is_animated", False) or getattr(im, "n_frames", 1) > 1:
+            raise ValueError("Animated or multi-frame images are not supported.")
         im.load()
         im = ImageOps.exif_transpose(im)
         rgb = im.convert("RGB")
+
+    if min(rgb.size) < MIN_IMAGE_DIM:
+        raise ValueError(f"Image too small ({rgb.width}x{rgb.height}); minimum dimension is {MIN_IMAGE_DIM}px.")
 
     warnings: list[str] = []
     if min(rgb.size) < 128:
@@ -149,6 +172,20 @@ def _decode_safe_rgb(raw: bytes) -> tuple[Image.Image, list[str]]:
     return rgb, warnings
 
 
+@app.get("/health/live")
+def health_live() -> dict[str, str]:
+    return {"status": "alive"}
+
+
+@app.get("/health/ready")
+def health_ready() -> JSONResponse:
+    ready = state.bundle is not None
+    return JSONResponse(
+        status_code=200 if ready else 503,
+        content={"status": "ready" if ready else "unavailable", "model_ready": ready},
+    )
+
+
 @app.get("/health")
 def health() -> dict[str, Any]:
     cfg = load_model_config()
@@ -160,7 +197,7 @@ def health() -> dict[str, Any]:
         "disease_head_ready": ready,
         "device": state.device,
         "model_version": cfg["model_version"],
-        "error": state.load_error if not ready else None,
+        "error": None if ready else "model_unavailable",
     }
 
 
@@ -197,11 +234,18 @@ def evaluation() -> dict[str, Any]:
 
 
 @app.post("/api/v1/predict", response_model=PredictionResponse)
-async def predict(image: UploadFile = File(...)) -> JSONResponse:
+async def predict(request: Request, image: UploadFile = File(...)) -> JSONResponse:
     t0 = time.perf_counter()
+    req_id = getattr(request.state, "request_id", "-")
     cfg = load_model_config()
 
+    content_len = request.headers.get("content-length")
+    if content_len and content_len.isdigit() and int(content_len) > (MAX_UPLOAD_BYTES + 8192):
+        await image.close()
+        raise HTTPException(status_code=413, detail="Uploaded payload exceeds 10 MiB limit.")
+
     if state.bundle is None:
+        await image.close()
         return JSONResponse(
             status_code=503,
             content=PredictionResponse(
@@ -216,12 +260,16 @@ async def predict(image: UploadFile = File(...)) -> JSONResponse:
             ).model_dump(),
         )
 
-    raw = await image.read(MAX_UPLOAD_BYTES + 1)
+    try:
+        raw = await image.read(MAX_UPLOAD_BYTES + 1)
+    finally:
+        await image.close()
+
     try:
         rgb, quality_warnings = _decode_safe_rgb(raw)
     except OverflowError as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
-    except Image.DecompressionBombError as exc:
+    except Image.DecompressionBombError:
         return JSONResponse(
             status_code=400,
             content=PredictionResponse(
@@ -236,6 +284,7 @@ async def predict(image: UploadFile = File(...)) -> JSONResponse:
             ).model_dump(),
         )
     except Exception as exc:
+        logger.warning("invalid_upload req_id=%s err=%s", req_id, type(exc).__name__)
         return JSONResponse(
             status_code=400,
             content=PredictionResponse(
@@ -254,6 +303,13 @@ async def predict(image: UploadFile = File(...)) -> JSONResponse:
         result = predict_pil_image(state.bundle, rgb, state.device)
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    logger.info(
+        "predict req_id=%s status=%s diag=%s ms=%.2f",
+        req_id,
+        result["status"],
+        result["diagnosis_status"],
+        elapsed_ms,
+    )
     resp = PredictionResponse(
         status=result["status"],
         is_leaf=result["is_leaf"],

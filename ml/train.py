@@ -222,11 +222,13 @@ def compute_class_prototypes(
 def run_training(
     head_epochs: int = 8,
     finetune_epochs: int = 5,
-    batch_size: int = 32,
+    batch_size: int = 16,
     head_lr: float = 1e-3,
     backbone_lr: float = 2e-5,
     finetune_head_lr: float = 1e-4,
     allow_finetune: bool = True,
+    preload_max_mb: int = 0,
+    resume: bool = False,
     seed: int = 42,
 ) -> dict[str, Any]:
     """Execute frozen-backbone transfer learning and optional partial fine-tuning."""
@@ -249,7 +251,8 @@ def run_training(
     train_tf = build_train_transform(cfg)
     eval_tf = build_eval_transform(cfg)
 
-    if device == "cuda":
+    est_preload_mb = (len(train_rows) * 256 * 256 * 3 + len(val_rows) * 224 * 224 * 3) / (1024 * 1024)
+    if device == "cuda" and preload_max_mb > 0 and est_preload_mb <= preload_max_mb:
         # Preload uint8 tensors once into RAM to avoid Windows DataLoader worker crashes and disk I/O bottlenecks
         print(f"[Train] Preloading {len(train_rows)} train and {len(val_rows)} val images into RAM...", flush=True)
         mean = torch.tensor(cfg["preprocessing"]["mean"], device=device).view(1, 3, 1, 1)
@@ -305,11 +308,23 @@ def run_training(
                 x = (x * bright).clamp_(0.0, 1.0)
             return (x - mean) / std
     else:
-        train_loader = DataLoader(LeafGuardDataset(train_rows, train_tf), batch_size=batch_size, shuffle=True, num_workers=0)
-        val_loader = DataLoader(LeafGuardDataset(val_rows, eval_tf), batch_size=batch_size, shuffle=False, num_workers=0)
+        train_loader = DataLoader(
+            LeafGuardDataset(train_rows, train_tf),
+            batch_size=batch_size,
+            shuffle=True,
+            num_workers=0,
+            pin_memory=(device == "cuda"),
+        )
+        val_loader = DataLoader(
+            LeafGuardDataset(val_rows, eval_tf),
+            batch_size=batch_size,
+            shuffle=False,
+            num_workers=0,
+            pin_memory=(device == "cuda"),
+        )
 
         def _prep_batch(x_f: torch.Tensor, is_train: bool) -> torch.Tensor:
-            return x_f.to(device)
+            return x_f.to(device, non_blocking=True)
 
     model = LeafGuardModel(
         num_disease_classes=num_classes,
@@ -338,9 +353,22 @@ def run_training(
     best_frozen_metrics: dict[str, float] = {}
     frozen_history: list[dict[str, Any]] = []
     frozen_ckpt = CHECKPOINTS_DIR / "best_frozen.pt"
+    latest_ckpt = CHECKPOINTS_DIR / "latest_resume.pt"
+    start_frozen_epoch = 1
+
+    if resume and latest_ckpt.exists():
+        ckpt = torch.load(latest_ckpt, map_location=device, weights_only=False)
+        if ckpt.get("stage") == "frozen":
+            model.load_state_dict(ckpt["model_state"])
+            optimizer.load_state_dict(ckpt["optimizer_state"])
+            if scaler is not None and ckpt.get("scaler_state"):
+                scaler.load_state_dict(ckpt["scaler_state"])
+            best_frozen_score = float(ckpt.get("best_score", -1.0))
+            start_frozen_epoch = int(ckpt.get("epoch", 0)) + 1
+            print(f"[Resume] Resuming frozen stage from epoch {start_frozen_epoch}")
 
     t0 = time.perf_counter()
-    for epoch in range(1, head_epochs + 1):
+    for epoch in range(start_frozen_epoch, head_epochs + 1):
         tr = train_epoch(model, train_loader, optimizer, leaf_criterion, disease_criterion, device, use_amp, scaler, prep_fn=_prep_batch)
         va = evaluate_split(model, val_loader, device, prep_fn=_prep_batch)
         row_log = {"epoch": epoch, "train": tr, "val": va}
@@ -353,6 +381,17 @@ def run_training(
             best_frozen_score = va["composite_score"]
             best_frozen_metrics = va
             save_inference_artifact(model, frozen_ckpt)
+        torch.save(
+            {
+                "stage": "frozen",
+                "epoch": epoch,
+                "model_state": model.state_dict(),
+                "optimizer_state": optimizer.state_dict(),
+                "scaler_state": scaler.state_dict() if scaler is not None else None,
+                "best_score": best_frozen_score,
+            },
+            latest_ckpt,
+        )
 
     # Phase 2: Partial fine-tuning (if GPU or explicitly enabled, and epochs > 0)
     best_ft_score = -1.0
@@ -427,7 +466,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Train LeafGuard AI dual-head MobileNetV3-Small.")
     parser.add_argument("--head-epochs", type=int, default=8)
     parser.add_argument("--finetune-epochs", type=int, default=5)
-    parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--preload-max-mb", type=int, default=0, help="Max RAM MB for optional tensor preload (0=lazy disk).")
+    parser.add_argument("--resume", action="store_true", help="Resume from latest checkpoint if present.")
     parser.add_argument("--no-finetune", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
@@ -436,6 +477,8 @@ def main() -> None:
         finetune_epochs=args.finetune_epochs,
         batch_size=args.batch_size,
         allow_finetune=not args.no_finetune,
+        preload_max_mb=args.preload_max_mb,
+        resume=args.resume,
         seed=args.seed,
     )
 
