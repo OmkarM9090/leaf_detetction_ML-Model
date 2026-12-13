@@ -34,7 +34,8 @@ def export_and_benchmark_onnx(
         input_names=["image"],
         output_names=["leaf_logit", "disease_logits", "features"],
         dynamic_axes={"image": {0: "batch"}, "leaf_logit": {0: "batch"}, "disease_logits": {0: "batch"}, "features": {0: "batch"}},
-        opset_version=17,
+        opset_version=18,
+        dynamo=False,
     )
     onnx_bytes = out_onnx.stat().st_size
 

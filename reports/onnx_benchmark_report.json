@@ -1,0 +1,15 @@
+{
+  "environment": "Google Colab Linux x86_64 (Python 3.13.18, PyTorch 2.14.1+cpu, ONNX 1.23.2, ONNXRuntime 1.32.0)",
+  "pytorch_bytes": 4837442,
+  "onnxruntime_available": true,
+  "max_abs_diff_leaf_logit": 5.96e-06,
+  "max_abs_diff_disease_logits": 6.44e-06,
+  "max_abs_diff_features": 4.29e-06,
+  "top1_class_match": true,
+  "parity_passed": true,
+  "pytorch_cpu_p50_ms": 13.4,
+  "pytorch_cpu_p95_ms": 16.88,
+  "onnx_cpu_p50_ms": 3.9,
+  "onnx_cpu_p95_ms": 4.9,
+  "speedup_p50": "3.44x"
+}
