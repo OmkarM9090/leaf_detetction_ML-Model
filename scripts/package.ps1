@@ -12,7 +12,7 @@ if (Test-Path $FullZip) { Remove-Item -Force $FullZip }
 
 New-Item -ItemType Directory -Path $DistDir | Out-Null
 
-$IncludeDirs = @("backend", "configs", "ml", "notebooks", "reports", "scripts", "tests")
+$IncludeDirs = @("backend", "configs", "docs", "examples", "leafguard_sdk", "ml", "notebooks", "reports", "scripts", "tests", ".github")
 foreach ($d in $IncludeDirs) {
     $src = Join-Path $Root $d
     if (Test-Path $src) {
@@ -27,8 +27,9 @@ Get-ChildItem -Path (Join-Path $Root "frontend") -Exclude "node_modules", "dist"
 
 # Copy root docs & configs
 $RootFiles = @(
-    ".gitignore", ".env.example", "GOAL.md", "PRD.md", "README.md", "STATUS.md",
-    "MODEL_CARD.md", "RELEASE_CHECKLIST.md",
+    ".gitignore", ".dockerignore", ".env.example", "CHANGELOG.md", "Dockerfile",
+    "GOAL.md", "GOAL_PRODUCTION_PILOT.md", "MODEL_CARD.md", "PRD.md", "PRD_PRODUCTION_PILOT.md",
+    "pyproject.toml", "README.md", "RELEASE_CHECKLIST.md", "STATUS.md",
     "requirements.txt", "requirements-runtime.txt"
 )
 foreach ($f in $RootFiles) {
@@ -45,10 +46,12 @@ Write-Host "Source-only ZIP: $SourceZip ($SrcSizeMB MB)"
 
 # Create source + artifact ZIP if trained artifact exists
 $ArtifactSrc = Join-Path $Root "artifacts\leafguard_mv3small.pt"
+$ManifestSrc = Join-Path $Root "artifacts\manifest.json"
 if (Test-Path $ArtifactSrc) {
     $ArtDst = Join-Path $DistDir "artifacts"
     New-Item -ItemType Directory -Path $ArtDst -Force | Out-Null
     Copy-Item -Force $ArtifactSrc $ArtDst
+    if (Test-Path $ManifestSrc) { Copy-Item -Force $ManifestSrc $ArtDst }
     Compress-Archive -Path "$DistDir\*" -DestinationPath $FullZip -CompressionLevel Optimal
     $FullSizeMB = [math]::Round((Get-Item $FullZip).Length / 1MB, 3)
     Write-Host "Source+Artifact ZIP: $FullZip ($FullSizeMB MB)"

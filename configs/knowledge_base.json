@@ -1,0 +1,142 @@
+{
+  "version": "1.0.0",
+  "default_review_date": "2026-12-14",
+  "entries": {
+    "tomato_healthy": {
+      "review_status": "reviewed_ipm_general",
+      "crop": "Tomato",
+      "disease_name": "Healthy",
+      "symptoms": ["Uniform green lamina without necrotic rings, water-soaked lesions, or chlorotic halos."],
+      "risk_factors": ["High humidity, dense canopy, and overhead irrigation can predispose plants to fungal/bacterial infection."],
+      "prevention": ["Maintain recommended plant spacing for airflow.", "Use drip or furrow irrigation at the root zone rather than overhead watering."],
+      "ipm_management": ["Inspect lower leaves weekly for early spotting.", "Remove lower senescent leaves touching soil."],
+      "next_steps": ["Continue routine field scouting."],
+      "expert_confirmation_needed": false,
+      "applicable_region": "India",
+      "sources": [
+        {"title": "APEDA Farmer Connect — Integrated Pest Management", "url": "https://farmerconnect.apeda.gov.in/Home/IntegratedPestManagement"},
+        {"title": "ICAR — Krishi Vigyan Kendra (KVK) Portal", "url": "https://kvk.icar.gov.in/"}
+      ],
+      "review_date": "2026-12-14"
+    },
+    "tomato_early_blight": {
+      "review_status": "reviewed_ipm_general",
+      "crop": "Tomato",
+      "disease_name": "Early blight (Alternaria solani)",
+      "symptoms": ["Dark brown circular lesions with concentric target-like rings, often starting on older lower leaves with surrounding yellowing."],
+      "risk_factors": ["Warm temperatures (24-29°C), prolonged leaf wetness, and crop debris from prior solanaceous crops."],
+      "prevention": ["Practice 2-3 year crop rotation away from tomato/potato.", "Use disease-free seed/seedlings and stake plants to keep foliage off soil.", "Remove and destroy severely infected lower leaves."],
+      "ipm_management": ["Irrigate in the morning so foliage dries quickly.", "Avoid excessive nitrogen fertilization that promotes dense, humid canopies."],
+      "next_steps": ["Confirm diagnosis with a local KVK or state agricultural university officer before any targeted treatment."],
+      "expert_confirmation_needed": true,
+      "applicable_region": "India",
+      "sources": [
+        {"title": "APEDA Farmer Connect — Integrated Pest Management", "url": "https://farmerconnect.apeda.gov.in/Home/IntegratedPestManagement"},
+        {"title": "ICAR — Krishi Vigyan Kendra (KVK) Portal", "url": "https://kvk.icar.gov.in/"}
+      ],
+      "review_date": "2026-12-14"
+    },
+    "tomato_late_blight": {
+      "review_status": "reviewed_ipm_general",
+      "crop": "Tomato",
+      "disease_name": "Late blight (Phytophthora infestans)",
+      "symptoms": ["Irregular water-soaked pale-to-dark green lesions that rapidly turn brown/black; white moldy growth may appear on leaf undersides in high humidity."],
+      "risk_factors": ["Cool, wet, cloudy weather and prolonged dew/fog."],
+      "prevention": ["Avoid planting near infected potato fields.", "Ensure good field drainage and avoid overhead irrigation during cool, humid periods."],
+      "ipm_management": ["Uproot and safely dispose of severely infected plants away from the field.", "Monitor neighboring solanaceous crops closely."],
+      "next_steps": ["Escalate immediately to a local KVK or plant pathologist due to rapid spread potential."],
+      "expert_confirmation_needed": true,
+      "applicable_region": "India",
+      "sources": [
+        {"title": "APEDA Farmer Connect — Integrated Pest Management", "url": "https://farmerconnect.apeda.gov.in/Home/IntegratedPestManagement"},
+        {"title": "ICAR — Krishi Vigyan Kendra (KVK) Portal", "url": "https://kvk.icar.gov.in/"}
+      ],
+      "review_date": "2026-12-14"
+    },
+    "tomato_bacterial_spot": {
+      "review_status": "reviewed_ipm_general",
+      "crop": "Tomato",
+      "disease_name": "Bacterial spot (Xanthomonas spp.)",
+      "symptoms": ["Small dark water-soaked spots on leaves that turn brown-black, sometimes with yellow halos or shot-hole tearing."],
+      "risk_factors": ["Warm, rainy weather, wind-driven rain splash, and handling wet plants."],
+      "prevention": ["Use certified disease-free seeds/transplants.", "Avoid working in fields when foliage is wet to prevent mechanical spread."],
+      "ipm_management": ["Sanitize pruning tools between rows.", "Remove crop residues after harvest and rotate with non-solanaceous crops."],
+      "next_steps": ["Consult a KVK specialist for laboratory confirmation before applying bactericides."],
+      "expert_confirmation_needed": true,
+      "applicable_region": "India",
+      "sources": [
+        {"title": "APEDA Farmer Connect — Integrated Pest Management", "url": "https://farmerconnect.apeda.gov.in/Home/IntegratedPestManagement"},
+        {"title": "ICAR — Krishi Vigyan Kendra (KVK) Portal", "url": "https://kvk.icar.gov.in/"}
+      ],
+      "review_date": "2026-12-14"
+    },
+    "tomato_leaf_mold": {
+      "review_status": "reviewed_ipm_general",
+      "crop": "Tomato",
+      "disease_name": "Leaf mold (Passalora fulva)",
+      "symptoms": ["Pale green or yellow spots on upper leaf surfaces with olive-green to grayish velvety fungal growth on the corresponding underside."],
+      "risk_factors": ["High relative humidity (>85%) and poor ventilation, especially in polyhouses/greenhouses."],
+      "prevention": ["Improve greenhouse/polyhouse ventilation and spacing.", "Water at soil level early in the day."],
+      "ipm_management": ["Prune lower leaves to improve air circulation.", "Remove infected leaves carefully into sealed bags."],
+      "next_steps": ["Verify with local extension officer; select resistant varieties for subsequent plantings."],
+      "expert_confirmation_needed": true,
+      "applicable_region": "India",
+      "sources": [
+        {"title": "APEDA Farmer Connect — Integrated Pest Management", "url": "https://farmerconnect.apeda.gov.in/Home/IntegratedPestManagement"},
+        {"title": "ICAR — Krishi Vigyan Kendra (KVK) Portal", "url": "https://kvk.icar.gov.in/"}
+      ],
+      "review_date": "2026-12-14"
+    },
+    "potato_healthy": {
+      "review_status": "reviewed_ipm_general",
+      "crop": "Potato",
+      "disease_name": "Healthy",
+      "symptoms": ["Uniform green compound leaflets without necrotic rings or water-soaked blight margins."],
+      "risk_factors": ["Cool wet weather and infected seed tubers increase late/early blight risk."],
+      "prevention": ["Use certified disease-free seed tubers.", "Maintain proper ridge earthing-up and drainage."],
+      "ipm_management": ["Scout fields twice weekly during cool humid spells."],
+      "next_steps": ["Continue routine crop monitoring."],
+      "expert_confirmation_needed": false,
+      "applicable_region": "India",
+      "sources": [
+        {"title": "ICAR — Krishi Vigyan Kendra (KVK) Portal", "url": "https://kvk.icar.gov.in/"},
+        {"title": "APEDA Farmer Connect — Integrated Pest Management", "url": "https://farmerconnect.apeda.gov.in/Home/IntegratedPestManagement"}
+      ],
+      "review_date": "2026-12-14"
+    },
+    "potato_early_blight": {
+      "review_status": "reviewed_ipm_general",
+      "crop": "Potato",
+      "disease_name": "Early blight (Alternaria solani)",
+      "symptoms": ["Dark brown angular/circular spots with concentric rings on older lower leaves, often bounded by leaf veins."],
+      "risk_factors": ["Warm days with alternating wet/dry cycles, nutrient stress, and plant senescence."],
+      "prevention": ["Ensure balanced NPK nutrition to avoid premature plant stress.", "Rotate crops and destroy volunteer potato plants."],
+      "ipm_management": ["Remove heavily infected lower foliage where practical.", "Monitor irrigation timing."],
+      "next_steps": ["Consult local KVK/university advisory for region-specific management."],
+      "expert_confirmation_needed": true,
+      "applicable_region": "India",
+      "sources": [
+        {"title": "ICAR — Krishi Vigyan Kendra (KVK) Portal", "url": "https://kvk.icar.gov.in/"},
+        {"title": "APEDA Farmer Connect — Integrated Pest Management", "url": "https://farmerconnect.apeda.gov.in/Home/IntegratedPestManagement"}
+      ],
+      "review_date": "2026-12-14"
+    },
+    "potato_late_blight": {
+      "review_status": "reviewed_ipm_general",
+      "crop": "Potato",
+      "disease_name": "Late blight (Phytophthora infestans)",
+      "symptoms": ["Water-soaked dark brown-to-black lesions on leaf tips and margins, often with pale green halo and white sporulation on undersides in humid weather."],
+      "risk_factors": ["Cool temperatures (10-20°C), high humidity, fog, or rain."],
+      "prevention": ["Plant certified blight-free seed tubers and destroy cull piles.", "Maintain good field drainage."],
+      "ipm_management": ["Isolate or rogue early infection foci immediately.", "Follow ICAR/state late blight forecasting advisories."],
+      "next_steps": ["Seek immediate verification from a local KVK or plant pathologist."],
+      "expert_confirmation_needed": true,
+      "applicable_region": "India",
+      "sources": [
+        {"title": "ICAR — Krishi Vigyan Kendra (KVK) Portal", "url": "https://kvk.icar.gov.in/"},
+        {"title": "APEDA Farmer Connect — Integrated Pest Management", "url": "https://farmerconnect.apeda.gov.in/Home/IntegratedPestManagement"}
+      ],
+      "review_date": "2026-12-14"
+    }
+  }
+}

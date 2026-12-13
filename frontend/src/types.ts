@@ -12,6 +12,28 @@ export type DiagnosisStatus =
   | 'NOT_APPLICABLE'
   | 'UNAVAILABLE'
 
+export interface AdvisorySource {
+  title: string
+  url: string
+}
+
+export interface AdvisoryEntry {
+  canonical_label: string
+  review_status: string
+  disease_name: string
+  crop: string
+  symptoms: string[]
+  risk_factors: string[]
+  prevention: string[]
+  ipm_management: string[]
+  next_steps: string[]
+  expert_confirmation_needed: boolean
+  applicable_region: string
+  sources: AdvisorySource[]
+  review_date: string
+  disclaimer: string
+}
+
 export interface PredictionResult {
   status: ScreeningStatus
   is_leaf: boolean | null
@@ -30,6 +52,43 @@ export interface PredictionResult {
   model_version: string
   inference_ms: number
   localization: null
+  advisory?: AdvisoryEntry | null
+}
+
+export interface VideoFrameObservation {
+  frame_id: number
+  timestamp_s: number
+  status: string
+  diagnosis_status: string
+  canonical_label: string | null
+  crop: string | null
+  disease: string | null
+  leaf_score: number | null
+  disease_score: number | null
+  quality_warnings: string[]
+  inference_ms: number
+}
+
+export interface VideoAnalysisReport {
+  source_name: string
+  total_frames_read: number
+  sampled_frames_processed: number
+  dropped_frames: number
+  status_counts: Record<string, number>
+  condition_counts: Record<string, number>
+  dominant_condition: string | null
+  p50_ms: number
+  p95_ms: number
+  sustained_fps: number
+  localization_supported: boolean
+  observations: VideoFrameObservation[]
+}
+
+export interface InspectionHistoryItem {
+  id: string
+  timestamp: string
+  filename: string
+  result: PredictionResult
 }
 
 export interface SupportedClass {

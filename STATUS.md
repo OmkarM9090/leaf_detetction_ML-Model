@@ -1,31 +1,24 @@
-# LeafGuard AI — Project Status
+# LeafGuard AI — Production Pilot Status
 
-**Last Updated:** 2026-12-12  
-**Status:** Complete (all P0 requirements implemented, trained, calibrated, evaluated, tested, and packaged)
+**Last Updated:** 2026-12-14  
+**Branch:** `production-upgrade`  
+**Status:** Production Pilot Release Candidate Complete (Remote Colab GPU benchmarking in Phase 3 blocked on `BLK-001` CPU-only Colab runtime; live Drona camera hardware integration deferred to P2 discovery `BLK-002`)
 
-## Hardware & Environment
-- **GPU (Training):** NVIDIA GeForce RTX 2050 (4096 MiB VRAM, CUDA 12.6, PyTorch 2.14.1+cu126)
-- **CPU (Serving & Eval):** Default portable CPU inference (`p50 = 12.09 ms`, `p95 = 15.12 ms`)
-- **Python:** 3.15.0 (`.venv`)
-- **Node:** v24.21.0 / npm 11.19.0
+## Preserved Baseline Model (`artifacts/leafguard_mv3small.pt`)
+- **Model Version:** `leafguard-mv3small-v2.0.0` (38 classes across 14 crops)
+- **Artifact Size:** `4,837,442` bytes (`4.613 MB`), SHA-256 `db5aa34cd610d7fe1af6e3219450e5d52174bfc52e9c2d041f4536ac424ee1c2`
+- **Manifest Verification:** Enforced fail-closed via `artifacts/manifest.json`
+- **Controlled Holdout (`test_controlled`, n=888):** Leaf recall `99.86%`, Strict neg rejection `100.0%`, Hard neg rejection `100.0%`, Disease macro-F1 `93.83%` (coverage `94.26%`, e2e acc `88.94%`)
+- **PlantDoc Field Holdout (`test_field`, n=222):** Leaf recall `98.65%`, Disease macro-F1 `52.20%` (coverage `45.05%`, e2e acc `28.83%`)
+- **CPU Latency:** `p50 = 12.09 ms`, `p95 = 15.12 ms`
 
-## Completed Milestones
-- [x] **Data Preparation (`ml/prepare_data.py`):** 11,567 candidates processed -> **11,457 clean samples** across all 38 PlantVillage classes (14 crops), full PlantDoc field images, and COCO ordinary/hard/plain-background object negatives; 110 quarantined. Splits: `train` (8,109), `val` (1,344), `cal` (892), `test_controlled` (888), `test_field` (222 PlantDoc).
-- [x] **Training (`ml/train.py`):** 8 epochs frozen-backbone transfer learning (`val leaf_f1=0.9979`, `val disease_macro_f1=0.7531`, composite `0.8755`) vs 8 epochs partial fine-tuning (`0.8715`); validation selected `frozen_transfer_learning`.
-- [x] **Calibration (`ml/calibrate.py`):** Calibrated on `cal` (`reject_threshold=0.25`, `accept_threshold=0.904`, `temperature=0.8247`, `min_confidence=0.5229`, `min_margin=0.1896`, `max_ood_distance=0.3`).
-- [x] **Untouched Evaluation (`ml/evaluate.py`):**
-  - `test_controlled` (888): Leaf recall **99.86%**, Strict negative rejection **100.0%**, Hard negative rejection **100.0%**, 38-class Disease macro-F1 **93.83%** (coverage 94.26%, e2e acc 88.94%).
-  - `test_field` (222 PlantDoc): Leaf recall **98.65%**, Disease macro-F1 **52.2%** (coverage 45.05%, e2e acc 28.83%).
-- [x] **Backend & Frontend (`backend/app/main.py`, `frontend/`):** FastAPI singleton serving + React/TypeScript/Vite UI (`npm run build` passed, inline SVG favicon added to fix `/favicon.ico` 404).
-- [x] **Tests (`pytest`):** 12/12 passed in 10.85s (`test_data_cleaning.py`, `test_model.py`, `test_api.py`).
-- [x] **Packaging (`scripts/package.ps1`):** `leafguard-ai-source.zip` (**0.085 MB**), `leafguard-ai-with-artifact.zip` (**3.971 MB**), `artifacts/leafguard_mv3small.pt` (**4.239 MB**).
+## Completed Production Pilot Upgrades
+- **Phase 0 & 1:** `production-upgrade` branch, production audit (`docs/PRODUCTION_AUDIT.md`), fail-closed manifest SHA-256 verification, `/health/live` & `/health/ready`, sanitized `/health`, `X-Request-ID`, `Content-Length` pre-check, animated/tiny `<16px` rejection, Union-Find transitive duplicate clustering, bounded `--preload-max-mb` + `--resume` training.
+- **Phase 2:** `docs/DATASET_PROVENANCE.md`, `configs/indian_crops_taxonomy.json`, `ml/benchmark_candidates.py`, updated `notebooks/train_colab.ipynb`.
+- **Phase 4:** `leafguard_sdk` reusable Python package (`LeafGuardClient`, `FrameSource`, `ImageFrameSource`, `VideoFileFrameSource`, `WebcamFrameSource`, `DronaCameraAdapter`, SSRF URL guard), `examples/`, `docs/DRONE_INTEGRATION.md`, `POST /api/v1/analyze-video`.
+- **Phase 5:** `configs/knowledge_base.json` + `KnowledgeEngine` (ICAR/APEDA-cited IPM guidance + safe recapture for uncertain), `GET /api/v1/advisory/{canonical_label}`, modular React UI (`AdvisoryPanel`, `VideoReplayPanel`, `HistoryPanel`, `AbortController` timeouts/cancellation).
+- **Phase 6 & 7:** `ml/export_onnx.py`, `Dockerfile`, `.github/workflows/ci.yml`, `docs/SECURITY_AUDIT.md`, `docs/ROLLBACK.md`, `CHANGELOG.md`, `scripts/package.ps1`.
 
-## Known Limitations & Blockers
-1. **PlantDoc `train/` extraction MAX_PATH on Windows:** One long filename in `PlantDoc-Dataset/train/Blueberry leaf/` hit Windows' 260-char path limit before `Tomato`/`Potato` training folders were extracted. As a result, training used PlantVillage studio images only, causing the OOD prototype gate (`max_ood_distance=0.1863`) to conservatively withhold diagnosis on most cluttered `test_field` leaves.
-2. **Python 3.15 + `safetensors` / `TestClient` thread issue:** `safetensors` 0.8.0 C-extension segfaulted on Python 3.15; switched to PyTorch's native `torch.load(..., weights_only=True)` `.pt` state_dict and synchronous main-thread inference in FastAPI `async def predict`.
-
-## Startup Command
-```powershell
-d:\leafdetatction\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
-```
-Open `http://127.0.0.1:8000`.
+## Blockers & Pending Manual Steps
+- **`BLK-001` (Colab GPU):** Colab MCP is connected (`dae48597e115`), currently on CPU (`CUDA available: False`). Switch **Runtime -> Change runtime type -> T4 GPU** in Colab to run Phase 3 candidate benchmarking (`ml.benchmark_candidates`).
+- **`BLK-002` (Drona Hardware P2):** Exact camera protocol, sensor specs, and field footage pending client discovery.

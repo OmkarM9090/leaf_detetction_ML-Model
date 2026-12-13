@@ -1,0 +1,29 @@
+{
+  "taxonomy_version": "1.0.0",
+  "note": "Data-dependent Indian crop expansion roadmap. Classes remain inactive until verified labelled data, commercial rights, field validation, and ICAR/APEDA advisory content exist.",
+  "priority_initial_expansion": {
+    "crop": "Rice (Paddy)",
+    "candidate_source": "Paddy Doctor / ICAR Rice",
+    "planned_classes": [
+      "rice_healthy",
+      "rice_bacterial_leaf_blight",
+      "rice_brown_spot",
+      "rice_leaf_blast",
+      "rice_hispa",
+      "rice_tungro"
+    ],
+    "status": "planned_data_dependent"
+  },
+  "future_indian_crops": [
+    {"crop": "Wheat", "example_conditions": ["healthy", "leaf_rust", "yellow_rust", "powdery_mildew"], "status": "planned_data_dependent"},
+    {"crop": "Cotton", "example_conditions": ["healthy", "bacterial_blight", "curl_virus", "alternaria_leaf_spot"], "status": "planned_data_dependent"},
+    {"crop": "Sugarcane", "example_conditions": ["healthy", "red_rot", "rust", "yellow_leaf"], "status": "planned_data_dependent"},
+    {"crop": "Groundnut", "example_conditions": ["healthy", "early_leaf_spot", "late_leaf_spot", "rust"], "status": "planned_data_dependent"},
+    {"crop": "Chilli", "example_conditions": ["healthy", "leaf_curl", "leaf_spot", "powdery_mildew"], "status": "planned_data_dependent"},
+    {"crop": "Onion", "example_conditions": ["healthy", "purple_blotch", "stemphylium_blight"], "status": "planned_data_dependent"},
+    {"crop": "Banana", "example_conditions": ["healthy", "sigatoka", "panama_wilt"], "status": "planned_data_dependent"},
+    {"crop": "Mango", "example_conditions": ["healthy", "anthracnose", "powdery_mildew", "bacterial_canker"], "status": "planned_data_dependent"},
+    {"crop": "Brinjal", "example_conditions": ["healthy", "little_leaf", "cercospora_leaf_spot"], "status": "planned_data_dependent"},
+    {"crop": "Pomegranate", "example_conditions": ["healthy", "bacterial_blight", "cercospora_spot"], "status": "planned_data_dependent"}
+  ]
+}

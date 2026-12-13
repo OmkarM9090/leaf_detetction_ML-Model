@@ -7,9 +7,11 @@ import io
 import json
 import logging
 import os
+import tempfile
 import time
 import uuid
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,9 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageFile, ImageOps
 from pydantic import BaseModel
+
+from leafguard_sdk.framesource import VideoFileFrameSource, check_frame_quality
+from leafguard_sdk.knowledge import KnowledgeEngine
 
 from ml.model import (
     ARTIFACTS_DIR,
@@ -39,6 +44,7 @@ if not logger.handlers:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MiB
+MAX_VIDEO_BYTES = 50 * 1024 * 1024   # 50 MiB
 MIN_IMAGE_DIM = 16
 MAX_CONCURRENT_INFERENCE = int(os.getenv("LEAFGUARD_MAX_CONCURRENCY", "4"))
 DEFAULT_DEVICE = os.getenv("LEAFGUARD_DEVICE", "cpu")
@@ -61,11 +67,13 @@ class PredictionResponse(BaseModel):
     model_version: str
     inference_ms: float
     localization: None = None
+    advisory: dict[str, Any] | None = None
 
 
 class AppState:
     def __init__(self) -> None:
         self.bundle: InferenceBundle | None = None
+        self.knowledge: KnowledgeEngine = KnowledgeEngine()
         self.load_error: str | None = None
         self.device: str = DEFAULT_DEVICE
         self.semaphore = asyncio.Semaphore(MAX_CONCURRENT_INFERENCE)
@@ -303,6 +311,12 @@ async def predict(request: Request, image: UploadFile = File(...)) -> JSONRespon
         result = predict_pil_image(state.bundle, rgb, state.device)
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    advisory_dict: dict[str, Any] | None = None
+    if result["diagnosis_status"] == "SUPPORTED":
+        advisory_dict = asdict(state.knowledge.get_advisory(result.get("canonical_label")))
+    elif result["status"] in {"LEAF_DETECTED", "UNCERTAIN"}:
+        advisory_dict = asdict(state.knowledge.get_uncertain_guidance(result["reason"]))
+
     logger.info(
         "predict req_id=%s status=%s diag=%s ms=%.2f",
         req_id,
@@ -324,8 +338,111 @@ async def predict(request: Request, image: UploadFile = File(...)) -> JSONRespon
         quality_warnings=quality_warnings,
         model_version=state.bundle.config["model_version"],
         inference_ms=elapsed_ms,
+        advisory=advisory_dict,
     )
     return JSONResponse(status_code=200, content=resp.model_dump())
+
+
+@app.get("/api/v1/advisory/{canonical_label}")
+def get_advisory(canonical_label: str, lang: str = "en") -> dict[str, Any]:
+    return asdict(state.knowledge.get_advisory(canonical_label, lang=lang))
+
+
+@app.post("/api/v1/analyze-video")
+async def analyze_video(
+    request: Request,
+    video: UploadFile = File(...),
+    sample_fps: float = 3.0,
+    max_frames: int = 120,
+) -> JSONResponse:
+    if state.bundle is None:
+        return JSONResponse(status_code=503, content={"status": "MODEL_UNAVAILABLE", "reason": "Model not loaded."})
+
+    content_len = request.headers.get("content-length")
+    if content_len and content_len.isdigit() and int(content_len) > (MAX_VIDEO_BYTES + 8192):
+        await video.close()
+        raise HTTPException(status_code=413, detail="Uploaded video exceeds 50 MiB limit.")
+
+    try:
+        raw = await video.read(MAX_VIDEO_BYTES + 1)
+    finally:
+        await video.close()
+
+    if len(raw) == 0:
+        return JSONResponse(status_code=400, content={"status": "INVALID_VIDEO", "reason": "Uploaded video is empty."})
+    if len(raw) > MAX_VIDEO_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded video exceeds 50 MiB limit.")
+
+    suffix = Path(video.filename or "clip.mp4").suffix.lower()
+    if suffix not in {".mp4", ".avi", ".mov", ".mkv", ".webm"}:
+        return JSONResponse(status_code=400, content={"status": "INVALID_VIDEO", "reason": "Unsupported video extension."})
+
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+            tmp.write(raw)
+            tmp_path = Path(tmp.name)
+
+        src = VideoFileFrameSource(tmp_path, sample_fps=min(10.0, max(0.5, sample_fps)), max_frames=min(300, max(1, max_frames)))
+        observations: list[dict[str, Any]] = []
+        status_counts: dict[str, int] = {}
+        condition_counts: dict[str, int] = {}
+        latencies: list[float] = []
+
+        t_start = time.perf_counter()
+        async with state.semaphore:
+            with src:
+                for pkt in src.frames():
+                    t_f = time.perf_counter()
+                    warnings = check_frame_quality(pkt.rgb_image)
+                    res = predict_pil_image(state.bundle, pkt.rgb_image, device=state.device)
+                    ms = round((time.perf_counter() - t_f) * 1000.0, 2)
+                    latencies.append(ms)
+                    status_counts[res["status"]] = status_counts.get(res["status"], 0) + 1
+                    if res["diagnosis_status"] == "SUPPORTED" and res.get("canonical_label"):
+                        lbl = str(res["canonical_label"])
+                        condition_counts[lbl] = condition_counts.get(lbl, 0) + 1
+                    observations.append(
+                        {
+                            "frame_id": pkt.frame_id,
+                            "timestamp_s": pkt.timestamp_s,
+                            "status": res["status"],
+                            "diagnosis_status": res["diagnosis_status"],
+                            "canonical_label": res.get("canonical_label"),
+                            "crop": res.get("crop"),
+                            "disease": res.get("disease"),
+                            "leaf_score": res["leaf_score"],
+                            "disease_score": res.get("disease_score"),
+                            "quality_warnings": warnings,
+                            "inference_ms": ms,
+                        }
+                    )
+
+        elapsed = max(1e-6, time.perf_counter() - t_start)
+        arr = np.array(latencies, dtype=np.float32) if latencies else np.array([0.0], dtype=np.float32)
+        dominant = max(condition_counts, key=condition_counts.get) if condition_counts else None
+        return JSONResponse(
+            status_code=200,
+            content={
+                "source_name": video.filename or "uploaded_video",
+                "total_frames_read": src.total_frames_read,
+                "sampled_frames_processed": len(observations),
+                "dropped_frames": src.dropped_frames,
+                "status_counts": status_counts,
+                "condition_counts": condition_counts,
+                "dominant_condition": dominant,
+                "p50_ms": round(float(np.percentile(arr, 50)), 2),
+                "p95_ms": round(float(np.percentile(arr, 95)), 2),
+                "sustained_fps": round(len(observations) / elapsed, 2),
+                "localization_supported": False,
+                "observations": observations,
+            },
+        )
+    except Exception as exc:
+        return JSONResponse(status_code=400, content={"status": "INVALID_VIDEO", "reason": f"Failed to decode video: {type(exc).__name__}"})
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
 
 
 if FRONTEND_DIST_DIR.exists():

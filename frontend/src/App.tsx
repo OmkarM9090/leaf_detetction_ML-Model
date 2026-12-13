@@ -11,7 +11,10 @@ import {
   Upload,
   XCircle,
 } from 'lucide-react'
-import type { EvaluationData, ModelInfo, PredictionResult } from './types'
+import { AdvisoryPanel } from './components/AdvisoryPanel'
+import { HistoryPanel } from './components/HistoryPanel'
+import { VideoReplayPanel } from './components/VideoReplayPanel'
+import type { EvaluationData, InspectionHistoryItem, ModelInfo, PredictionResult } from './types'
 
 function formatPct(val: number | null | undefined): string {
   if (val === null || val === undefined) return '—'
@@ -24,17 +27,20 @@ function formatBytes(bytes: number | null | undefined): string {
 }
 
 export default function App() {
+  const [mode, setMode] = useState<'image' | 'video'>('image')
   const [modelInfo, setModelInfo] = useState<ModelInfo | null>(null)
   const [evaluation, setEvaluation] = useState<EvaluationData | null>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [result, setResult] = useState<PredictionResult | null>(null)
+  const [history, setHistory] = useState<InspectionHistoryItem[]>([])
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [dragging, setDragging] = useState(false)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const cameraInputRef = useRef<HTMLInputElement>(null)
+  const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     fetch('/api/v1/model-info')
@@ -50,12 +56,14 @@ export default function App() {
 
   useEffect(() => {
     return () => {
+      abortRef.current?.abort()
       if (previewUrl) URL.revokeObjectURL(previewUrl)
     }
   }, [previewUrl])
 
   function handleSelectFile(file: File | undefined) {
     if (!file) return
+    abortRef.current?.abort()
     if (previewUrl) URL.revokeObjectURL(previewUrl)
     setSelectedFile(file)
     setPreviewUrl(URL.createObjectURL(file))
@@ -74,6 +82,7 @@ export default function App() {
   }
 
   function resetSpecimen() {
+    abortRef.current?.abort()
     if (previewUrl) URL.revokeObjectURL(previewUrl)
     setSelectedFile(null)
     setPreviewUrl(null)
@@ -85,17 +94,36 @@ export default function App() {
 
   async function runInspection() {
     if (!selectedFile) return
+    abortRef.current?.abort()
+    const ctrl = new AbortController()
+    abortRef.current = ctrl
+    const timeoutId = window.setTimeout(() => ctrl.abort(), 20_000)
+
     setLoading(true)
     setErrorMsg(null)
     try {
       const form = new FormData()
       form.append('image', selectedFile)
-      const res = await fetch('/api/v1/predict', { method: 'POST', body: form })
+      const res = await fetch('/api/v1/predict', { method: 'POST', body: form, signal: ctrl.signal })
       const data = (await res.json()) as PredictionResult
       setResult(data)
-    } catch {
-      setErrorMsg('Unable to reach the LeafGuard API server. Verify the backend is running.')
+      setHistory((prev) => [
+        {
+          id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+          timestamp: new Date().toLocaleTimeString(),
+          filename: selectedFile.name,
+          result: data,
+        },
+        ...prev.slice(0, 19),
+      ])
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') {
+        setErrorMsg('Request timed out or was cancelled.')
+      } else {
+        setErrorMsg('Unable to reach the LeafGuard API server. Verify the backend is running.')
+      }
     } finally {
+      window.clearTimeout(timeoutId)
       setLoading(false)
     }
   }
@@ -150,243 +178,270 @@ export default function App() {
           <div className="section-index mono">01 / Screening</div>
           <h1>Single-leaf botanical screening and disease triage</h1>
           <p className="subtitle">
-            Upload a photograph of one dominant leaf. LeafGuard verifies botanical leaf presence first,
-            rejects non-leaf objects, and screens supported tomato and potato conditions.
+            Upload a photograph of one dominant leaf or replay recorded field/drone video. LeafGuard
+            verifies botanical leaf presence first, rejects non-leaf objects, and screens 38 supported
+            crop conditions with verified IPM guidance.
           </p>
+          <div className="controls-row" style={{ marginTop: 16 }}>
+            <button
+              type="button"
+              className={`btn ${mode === 'image' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setMode('image')}
+            >
+              Image &amp; camera
+            </button>
+            <button
+              type="button"
+              className={`btn ${mode === 'video' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setMode('video')}
+            >
+              Recorded video replay
+            </button>
+            <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Live drone stream: unavailable until P2 hardware verification
+            </span>
+          </div>
         </section>
 
-        <section id="screening" className="bench-grid">
-          {/* Left: Specimen Upload & Preview */}
-          <div className="panel">
-            <div className="panel-header">
-              <h2 className="panel-title">Specimen input</h2>
-              <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                JPEG, PNG, WebP · max 10 MB
-              </span>
-            </div>
-
-            {!previewUrl ? (
-              <div
-                className={`dropzone ${dragging ? 'dragging' : ''}`}
-                role="button"
-                tabIndex={0}
-                onClick={() => fileInputRef.current?.click()}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click()
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault()
-                  setDragging(true)
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={onDrop}
-              >
-                <FileImage size={28} strokeWidth={1.5} style={{ color: 'var(--text-muted)', marginBottom: 12 }} />
-                <div style={{ fontWeight: 500, marginBottom: 4 }}>Drop a leaf image here or select a file</div>
-                <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                  Whole-image classification · single dominant leaf recommended
-                </div>
-              </div>
-            ) : (
-              <div className="preview-frame">
-                <img src={previewUrl} alt="Selected specimen preview" />
-              </div>
-            )}
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={onFileChange}
-              hidden
-            />
-            <input
-              ref={cameraInputRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={onFileChange}
-              hidden
-            />
-
-            <div className="controls-row">
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={!selectedFile || loading}
-                onClick={runInspection}
-              >
-                {loading ? <Loader2 size={16} strokeWidth={1.5} /> : <Upload size={16} strokeWidth={1.5} />}
-                <span>{loading ? 'Analyzing specimen' : 'Analyze specimen'}</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <FileImage size={16} strokeWidth={1.5} />
-                <span>Choose file</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => cameraInputRef.current?.click()}
-              >
-                <Camera size={16} strokeWidth={1.5} />
-                <span>Camera</span>
-              </button>
-
-              {selectedFile && (
-                <button type="button" className="btn btn-secondary" onClick={resetSpecimen}>
-                  <RotateCcw size={16} strokeWidth={1.5} />
-                  <span>Clear</span>
-                </button>
-              )}
-            </div>
-
-            <p className="caption">
-              Whole-image classifier: no bounding boxes or leaf counts are generated. Dry, yellow, or damaged
-              leaves remain eligible for leaf detection.
-            </p>
-          </div>
-
-          {/* Right: Inspection Result */}
-          <div className="panel">
-            <div className="panel-header">
-              <h2 className="panel-title">Inspection result</h2>
-              {result && (
+        {mode === 'video' ? (
+          <section id="screening">
+            <VideoReplayPanel />
+          </section>
+        ) : (
+          <section id="screening" className="bench-grid">
+            <div className="panel">
+              <div className="panel-header">
+                <h2 className="panel-title">Specimen input</h2>
                 <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  {result.inference_ms.toFixed(1)} ms
+                  JPEG, PNG, WebP · max 10 MB
                 </span>
+              </div>
+
+              {!previewUrl ? (
+                <div
+                  className={`dropzone ${dragging ? 'dragging' : ''}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click()
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    setDragging(true)
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={onDrop}
+                >
+                  <FileImage size={28} strokeWidth={1.5} style={{ color: 'var(--text-muted)', marginBottom: 12 }} />
+                  <div style={{ fontWeight: 500, marginBottom: 4 }}>Drop a leaf image here or select a file</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                    Whole-image classification · single dominant leaf recommended
+                  </div>
+                </div>
+              ) : (
+                <div className="preview-frame">
+                  <img src={previewUrl} alt="Selected specimen preview" />
+                </div>
               )}
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={onFileChange}
+                hidden
+              />
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={onFileChange}
+                hidden
+              />
+
+              <div className="controls-row">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!selectedFile || loading}
+                  onClick={runInspection}
+                >
+                  {loading ? <Loader2 size={16} strokeWidth={1.5} /> : <Upload size={16} strokeWidth={1.5} />}
+                  <span>{loading ? 'Analyzing specimen' : 'Analyze specimen'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <FileImage size={16} strokeWidth={1.5} />
+                  <span>Choose file</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => cameraInputRef.current?.click()}
+                >
+                  <Camera size={16} strokeWidth={1.5} />
+                  <span>Camera</span>
+                </button>
+
+                {selectedFile && (
+                  <button type="button" className="btn btn-secondary" onClick={resetSpecimen}>
+                    <RotateCcw size={16} strokeWidth={1.5} />
+                    <span>Clear</span>
+                  </button>
+                )}
+              </div>
+
+              <p className="caption">
+                Whole-image classifier: no bounding boxes or leaf counts are generated. Dry, yellow, or damaged
+                leaves remain eligible for leaf detection.
+              </p>
             </div>
 
-            {errorMsg && (
-              <div className="verdict-box negative">
-                <div className="verdict-title">
-                  <AlertTriangle size={18} strokeWidth={1.5} />
-                  <span>Request failed</span>
-                </div>
-                <p className="verdict-reason">{errorMsg}</p>
+            <div className="panel">
+              <div className="panel-header">
+                <h2 className="panel-title">Inspection result</h2>
+                {result && (
+                  <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    {result.inference_ms.toFixed(1)} ms
+                  </span>
+                )}
               </div>
-            )}
 
-            {!result && !errorMsg && (
-              <div className="verdict-box">
-                <div className="verdict-title" style={{ color: 'var(--text-secondary)' }}>
-                  <Leaf size={18} strokeWidth={1.5} />
-                  <span>Awaiting specimen</span>
-                </div>
-                <p className="verdict-reason">
-                  Select or drop an image and run analysis to view leaf gate screening and supported
-                  disease classification.
-                </p>
-              </div>
-            )}
-
-            {result && (
-              <>
-                <div className={`verdict-box ${renderVerdictTone(result)}`}>
-                  <div className="verdict-row">
-                    <div className="verdict-title">
-                      {renderVerdictIcon(result)}
-                      <span>{result.status.replace('_', ' ')}</span>
-                    </div>
-                    <span className="mono" style={{ fontSize: 13 }}>
-                      Leaf score: {formatPct(result.leaf_score)}
-                    </span>
+              {errorMsg && (
+                <div className="verdict-box negative">
+                  <div className="verdict-title">
+                    <AlertTriangle size={18} strokeWidth={1.5} />
+                    <span>Request failed</span>
                   </div>
-                  <p className="verdict-reason">{result.reason}</p>
+                  <p className="verdict-reason">{errorMsg}</p>
                 </div>
+              )}
 
-                {result.status === 'LEAF_DETECTED' && (
-                  <div className="disease-card">
+              {!result && !errorMsg && (
+                <div className="verdict-box">
+                  <div className="verdict-title" style={{ color: 'var(--text-secondary)' }}>
+                    <Leaf size={18} strokeWidth={1.5} />
+                    <span>Awaiting specimen</span>
+                  </div>
+                  <p className="verdict-reason">
+                    Select or drop an image and run analysis to view leaf gate screening, supported
+                    disease classification, and verified agricultural guidance.
+                  </p>
+                </div>
+              )}
+
+              {result && (
+                <>
+                  <div className={`verdict-box ${renderVerdictTone(result)}`}>
                     <div className="verdict-row">
-                      <span style={{ fontWeight: 500 }}>Disease triage</span>
-                      <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {result.diagnosis_status}
+                      <div className="verdict-title">
+                        {renderVerdictIcon(result)}
+                        <span>{result.status.replace('_', ' ')}</span>
+                      </div>
+                      <span className="mono" style={{ fontSize: 13 }}>
+                        Leaf score: {formatPct(result.leaf_score)}
                       </span>
                     </div>
-
-                    {result.diagnosis_status === 'SUPPORTED' ? (
-                      <>
-                        <div className="disease-grid">
-                          <div>
-                            <div className="kv-label">Crop</div>
-                            <div className="kv-value">{result.crop}</div>
-                          </div>
-                          <div>
-                            <div className="kv-label">Condition</div>
-                            <div className="kv-value">{result.disease}</div>
-                          </div>
-                        </div>
-                        <div style={{ marginTop: 14 }}>
-                          <div className="verdict-row">
-                            <span className="kv-label">
-                              {result.calibrated?.disease_temperature ? 'Calibrated score' : 'Model score'}
-                            </span>
-                            <span className="mono" style={{ fontSize: 13 }}>
-                              {formatPct(result.disease_score)}
-                            </span>
-                          </div>
-                          <div className="meter-track">
-                            <div
-                              className="meter-fill"
-                              style={{ width: `${Math.round((result.disease_score ?? 0) * 100)}%` }}
-                            />
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <p className="verdict-reason" style={{ marginTop: 8 }}>
-                        Diagnosis withheld ({result.diagnosis_status.toLowerCase()}). Unknown species or
-                        low-margin predictions are not forced into supported classes.
-                      </p>
-                    )}
+                    <p className="verdict-reason">{result.reason}</p>
                   </div>
-                )}
 
-                {result.quality_warnings.length > 0 && (
-                  <ul className="warning-list">
-                    {result.quality_warnings.map((w) => (
-                      <li key={w}>{w}</li>
-                    ))}
-                  </ul>
-                )}
+                  {result.status === 'LEAF_DETECTED' && (
+                    <div className="disease-card">
+                      <div className="verdict-row">
+                        <span style={{ fontWeight: 500 }}>Disease triage</span>
+                        <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                          {result.diagnosis_status}
+                        </span>
+                      </div>
 
-                <div className="meta-table" style={{ marginTop: 16 }}>
-                  <div>
-                    <div className="kv-label">Model</div>
-                    <div className="mono" style={{ fontSize: 12 }}>
-                      {result.model_version}
+                      {result.diagnosis_status === 'SUPPORTED' ? (
+                        <>
+                          <div className="disease-grid">
+                            <div>
+                              <div className="kv-label">Crop</div>
+                              <div className="kv-value">{result.crop}</div>
+                            </div>
+                            <div>
+                              <div className="kv-label">Condition</div>
+                              <div className="kv-value">{result.disease}</div>
+                            </div>
+                          </div>
+                          <div style={{ marginTop: 14 }}>
+                            <div className="verdict-row">
+                              <span className="kv-label">
+                                {result.calibrated?.disease_temperature ? 'Calibrated score' : 'Model score'}
+                              </span>
+                              <span className="mono" style={{ fontSize: 13 }}>
+                                {formatPct(result.disease_score)}
+                              </span>
+                            </div>
+                            <div className="meter-track">
+                              <div
+                                className="meter-fill"
+                                style={{ width: `${Math.round((result.disease_score ?? 0) * 100)}%` }}
+                              />
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="verdict-reason" style={{ marginTop: 8 }}>
+                          Diagnosis withheld ({result.diagnosis_status.toLowerCase()}). Unknown species or
+                          low-margin predictions are not forced into supported classes.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {result.advisory && <AdvisoryPanel advisory={result.advisory} />}
+
+                  {result.quality_warnings.length > 0 && (
+                    <ul className="warning-list">
+                      {result.quality_warnings.map((w) => (
+                        <li key={w}>{w}</li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="meta-table" style={{ marginTop: 16 }}>
+                    <div>
+                      <div className="kv-label">Model</div>
+                      <div className="mono" style={{ fontSize: 12 }}>
+                        {result.model_version}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="kv-label">Gate calibration</div>
+                      <div className="mono" style={{ fontSize: 12 }}>
+                        {result.calibrated?.leaf_gate ? 'Calibrated' : 'Uncalibrated'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="kv-label">Latency</div>
+                      <div className="mono" style={{ fontSize: 12 }}>
+                        {result.inference_ms.toFixed(1)} ms
+                      </div>
                     </div>
                   </div>
-                  <div>
-                    <div className="kv-label">Gate calibration</div>
-                    <div className="mono" style={{ fontSize: 12 }}>
-                      {result.calibrated?.leaf_gate ? 'Calibrated' : 'Uncalibrated'}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="kv-label">Latency</div>
-                    <div className="mono" style={{ fontSize: 12 }}>
-                      {result.inference_ms.toFixed(1)} ms
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        </section>
+                </>
+              )}
+            </div>
+          </section>
+        )}
 
-        {/* Supported Scope & Architecture */}
+        <HistoryPanel items={history} onClear={() => setHistory([])} />
+
         <section id="scope" className="section-block">
           <div className="section-index mono">02 / Scope &amp; Architecture</div>
           <h2 className="section-heading">Supported crop and disease classes</h2>
           <div className="scope-grid">
-            <div className="panel">
+            <div className="panel" style={{ maxHeight: 380, overflowY: 'auto' }}>
               <table className="data-table">
                 <thead>
                   <tr>
@@ -453,7 +508,6 @@ export default function App() {
           </div>
         </section>
 
-        {/* Measured Evaluation */}
         <section id="evaluation" className="section-block">
           <div className="section-index mono">03 / Evaluation</div>
           <h2 className="section-heading">Measured holdout performance</h2>
@@ -495,7 +549,7 @@ export default function App() {
               </div>
 
               <div className="scope-grid">
-                <div className="panel">
+                <div className="panel" style={{ maxHeight: 380, overflowY: 'auto' }}>
                   <h3 className="panel-title" style={{ marginBottom: 12 }}>
                     Per-class disease F1 (controlled holdout)
                   </h3>
