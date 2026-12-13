@@ -1,24 +1,21 @@
 # LeafGuard AI — Production Pilot Status
 
-**Last Updated:** 2026-12-14  
+**Last Updated:** 2026-12-14 (End-of-Session Checkpoint)  
 **Branch:** `production-upgrade`  
-**Status:** Production Pilot Release Candidate Complete (Remote Colab GPU benchmarking in Phase 3 blocked on `BLK-001` CPU-only Colab runtime; live Drona camera hardware integration deferred to P2 discovery `BLK-002`)
+**Preserved Baseline Artifact:** `artifacts/leafguard_mv3small.pt` (`4,837,442` bytes, SHA-256 `db5aa34cd610d7fe1af6e3219450e5d52174bfc52e9c2d041f4536ac424ee1c2`)
 
-## Preserved Baseline Model (`artifacts/leafguard_mv3small.pt`)
-- **Model Version:** `leafguard-mv3small-v2.0.0` (38 classes across 14 crops)
-- **Artifact Size:** `4,837,442` bytes (`4.613 MB`), SHA-256 `db5aa34cd610d7fe1af6e3219450e5d52174bfc52e9c2d041f4536ac424ee1c2`
-- **Manifest Verification:** Enforced fail-closed via `artifacts/manifest.json`
-- **Controlled Holdout (`test_controlled`, n=888):** Leaf recall `99.86%`, Strict neg rejection `100.0%`, Hard neg rejection `100.0%`, Disease macro-F1 `93.83%` (coverage `94.26%`, e2e acc `88.94%`)
-- **PlantDoc Field Holdout (`test_field`, n=222):** Leaf recall `98.65%`, Disease macro-F1 `52.20%` (coverage `45.05%`, e2e acc `28.83%`)
-- **CPU Latency:** `p50 = 12.09 ms`, `p95 = 15.12 ms`
+## Summary of Verified Progress
+- **Phases 0, 1, 2, 4, 5, 6, 7 (Local Engineering & Verification):** Complete on `production-upgrade` (`19/19` pytest passed, frontend `tsc -b && vite build` passed, release ZIPs packaged).
+- **Task 1 (`BLK-001` Colab T4 GPU):** **RESOLVED** — Connected to Google Colab Tesla T4 GPU (`14.56 GB` VRAM, PyTorch `2.14.1+cu130`, `12.67 GB` RAM, `112.33 GB` disk).
+- **Task 2 & 3 (Colab T4 Candidate Benchmarking — In Progress, Phase 3 kept `BLOCKED` until final calibration, OOD eval & artifact selection complete):**
+  - `Baseline MV3-Small` (`4.61 MB`): `test_controlled` `sel_macro_f1 = 94.02%`, `test_field` (`n=221`) `sel_macro_f1 = 52.20%`, `cov = 45.25%`, `e2e_acc = 28.96%`.
+  - `rodynaemad/plant-disease-dinov2-small` (`88.4 MB`, `CC-BY-SA-4.0`): `test_controlled` `macro_f1 = 99.39%`, `test_field` **`macro_f1 = 30.06%`**, `e2e_acc = 38.91%` (overfits PlantVillage studio backgrounds; `54.96 ms` GPU).
+  - `mobilenet_v3_small` (field-balanced `3.5x` PlantDoc + FT, `4.54 MB`): `test_controlled` `sel_macro_f1 = 89.70%`, `test_field` **`sel_macro_f1 = 58.52%`**, `cov = 57.47%`, `e2e_acc = 37.56%`.
+  - `mobilenet_v3_large` (field-balanced + FT, `13.10 MB`): `test_controlled` `sel_macro_f1 = 94.21%`, `test_field` `leaf_recall = 99.55%`, `sel_macro_f1 = 56.83%`, `cov = 28.96%` (overly strict studio-calibrated `marg=0.2786`).
+  - `efficientnet_b0` (field-balanced + FT, `17.65 MB`): `val_comp = 0.8891` (best), `test_controlled` `sel_macro_f1 = 94.85%`, `test_field` **`sel_macro_f1 = 72.21%`**, `sel_acc = 80.0%`, `cov = 40.72%`, `e2e_acc = 32.58%` (also affected by studio-calibrated `marg=0.2912`).
+- **Task 4 (Drone Localization Audit):** Verified `PlantDoc-Dataset-master.zip` has classification crops only (no bounding boxes); `localization_supported = false` (no fake boxes).
+- **Task 5 (ONNX Parity on Colab Linux x86_64):** Verified `ONNX 1.23.2` + `ONNXRuntime 1.32.0` against baseline `leafguard_mv3small.pt` (`max_abs_diff <= 6.44e-06`, `100%` top-1 match, ONNX CPU `p50 = 3.90 ms` vs PyTorch `13.40 ms` — **3.44x speedup**).
 
-## Completed Production Pilot Upgrades
-- **Phase 0 & 1:** `production-upgrade` branch, production audit (`docs/PRODUCTION_AUDIT.md`), fail-closed manifest SHA-256 verification, `/health/live` & `/health/ready`, sanitized `/health`, `X-Request-ID`, `Content-Length` pre-check, animated/tiny `<16px` rejection, Union-Find transitive duplicate clustering, bounded `--preload-max-mb` + `--resume` training.
-- **Phase 2:** `docs/DATASET_PROVENANCE.md`, `configs/indian_crops_taxonomy.json`, `ml/benchmark_candidates.py`, updated `notebooks/train_colab.ipynb`.
-- **Phase 4:** `leafguard_sdk` reusable Python package (`LeafGuardClient`, `FrameSource`, `ImageFrameSource`, `VideoFileFrameSource`, `WebcamFrameSource`, `DronaCameraAdapter`, SSRF URL guard), `examples/`, `docs/DRONE_INTEGRATION.md`, `POST /api/v1/analyze-video`.
-- **Phase 5:** `configs/knowledge_base.json` + `KnowledgeEngine` (ICAR/APEDA-cited IPM guidance + safe recapture for uncertain), `GET /api/v1/advisory/{canonical_label}`, modular React UI (`AdvisoryPanel`, `VideoReplayPanel`, `HistoryPanel`, `AbortController` timeouts/cancellation).
-- **Phase 6 & 7:** `ml/export_onnx.py`, `Dockerfile`, `.github/workflows/ci.yml`, `docs/SECURITY_AUDIT.md`, `docs/ROLLBACK.md`, `CHANGELOG.md`, `scripts/package.ps1`.
-
-## Blockers & Pending Manual Steps
-- **`BLK-001` (Colab GPU):** Colab MCP is connected (`dae48597e115`), currently on CPU (`CUDA available: False`). Switch **Runtime -> Change runtime type -> T4 GPU** in Colab to run Phase 3 candidate benchmarking (`ml.benchmark_candidates`).
-- **`BLK-002` (Drona Hardware P2):** Exact camera protocol, sensor specs, and field footage pending client discovery.
+## Pending / Next Session
+- Finish Phase 3 on Colab T4: benchmark `KumarjitC/plantulus-doctor` (`MIT`, TFLite), build diverse `cal_ood`/`test_ood` unseen-crop sets, fix studio-biased margin calibration on `efficientnet_b0` / `mobilenet_v3_large`, export winning model to single-file ONNX + verify parity, and run full Task 6/7 integration & regression.
+- `BLK-002`: Drona Aviation hardware/protocol discovery (P2).
