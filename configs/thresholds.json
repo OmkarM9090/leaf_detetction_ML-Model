@@ -1,16 +1,17 @@
 {
-  "version": "1.0.0",
+  "version": "2.0.0",
   "calibrated": true,
-  "calibration_samples": 892,
-  "calibration_ood_samples": 1,
+  "calibration_samples": 1563,
+  "calibration_ood_samples": 81,
   "leaf_gate": {
     "reject_threshold": 0.25,
-    "accept_threshold": 0.904
+    "accept_threshold": 0.7
   },
   "disease_gate": {
-    "temperature": 0.8247,
-    "min_confidence": 0.5229,
-    "min_margin": 0.1896,
-    "max_ood_distance": 0.3
+    "temperature": 1.0304,
+    "min_confidence": 0.5,
+    "min_margin": 0.075,
+    "max_ood_distance": 0.41,
+    "min_health_confidence": 0.65
   }
 }

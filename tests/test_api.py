@@ -57,6 +57,7 @@ def test_predict_rejects_malformed_upload_and_runs_inference(tmp_path: Path) -> 
         num_disease_classes=cfg["num_disease_classes"],
         hidden_dim=cfg["hidden_dim"],
         pretrained=False,
+        backbone=cfg.get("backbone", "mobilenet_v3_small"),
     )
     save_inference_artifact(model, weights_file)
     bundle = load_inference_bundle(weights_path=weights_file, device="cpu")

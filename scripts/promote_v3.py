@@ -49,6 +49,7 @@ def main() -> None:
     mcfg["model_version"] = "leafguard-effb0-v3.0.0"
     mcfg["backbone"] = "efficientnet_b0"
     mcfg["weights"] = "EfficientNet_B0_Weights.DEFAULT"
+    mcfg["hidden_dim"] = 128
     (CFG / "model_config.json").write_text(json.dumps(mcfg, indent=2), encoding="utf-8")
 
     for src_name, dst_path in [

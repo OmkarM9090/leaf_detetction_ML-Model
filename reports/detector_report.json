@@ -1,0 +1,11 @@
+{
+  "detector": "ssdlite320_mobilenet_v3_large_1class_leaf",
+  "license": "BSD-3-Clause + CC-BY-4.0 (PlantDoc-Object-Detection-Dataset)",
+  "test_images": 236,
+  "test_gt_boxes": 452,
+  "ap_50": 0.8795,
+  "precision_at_0_35": 0.8022,
+  "recall_at_0_35": 0.8252,
+  "bytes": 9112261,
+  "mb": 8.69
+}

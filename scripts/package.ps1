@@ -44,13 +44,19 @@ Compress-Archive -Path "$DistDir\*" -DestinationPath $SourceZip -CompressionLeve
 $SrcSizeMB = [math]::Round((Get-Item $SourceZip).Length / 1MB, 3)
 Write-Host "Source-only ZIP: $SourceZip ($SrcSizeMB MB)"
 
-# Create source + artifact ZIP if trained artifact exists
-$ArtifactSrc = Join-Path $Root "artifacts\leafguard_mv3small.pt"
+# Create source + artifact ZIP from active manifest
 $ManifestSrc = Join-Path $Root "artifacts\manifest.json"
+$ActiveName = "leafguard_mv3small.pt"
+if (Test-Path $ManifestSrc) {
+    $ActiveName = (Get-Content $ManifestSrc -Raw | ConvertFrom-Json).artifact_filename
+}
+$ArtifactSrc = Join-Path $Root "artifacts\$ActiveName"
+$DetectorSrc = Join-Path $Root "artifacts\leafguard_ssdlite_leaf.pt"
 if (Test-Path $ArtifactSrc) {
     $ArtDst = Join-Path $DistDir "artifacts"
     New-Item -ItemType Directory -Path $ArtDst -Force | Out-Null
     Copy-Item -Force $ArtifactSrc $ArtDst
+    if (Test-Path $DetectorSrc) { Copy-Item -Force $DetectorSrc $ArtDst }
     if (Test-Path $ManifestSrc) { Copy-Item -Force $ManifestSrc $ArtDst }
     Compress-Archive -Path "$DistDir\*" -DestinationPath $FullZip -CompressionLevel Optimal
     $FullSizeMB = [math]::Round((Get-Item $FullZip).Length / 1MB, 3)

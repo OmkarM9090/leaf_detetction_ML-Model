@@ -17,9 +17,11 @@ from ml.prepare_data import SampleRecord, cluster_near_duplicates
 
 
 def test_real_artifact_manifest_verification_and_fail_closed(tmp_path: Path) -> None:
-    weights_path = ARTIFACTS_DIR / "leafguard_mv3small.pt"
     manifest_path = ARTIFACTS_DIR / "manifest.json"
-    assert weights_path.exists() and manifest_path.exists()
+    assert manifest_path.exists()
+    artifact_name = json.loads(manifest_path.read_text(encoding="utf-8")).get("artifact_filename", "leafguard_mv3small.pt")
+    weights_path = ARTIFACTS_DIR / artifact_name
+    assert weights_path.exists()
 
     bundle = load_inference_bundle(weights_path=weights_path, manifest_path=manifest_path, device="cpu")
     assert bundle.config["num_disease_classes"] == 38

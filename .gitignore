@@ -38,6 +38,8 @@ Thumbs.db
 
 # Training checkpoints (only final compact inference artifact in artifacts/ is allowed if <15MB)
 checkpoints/
+artifacts_v3/
+artifacts_v3_bundle/
 runs/
 *.ckpt
 *.optimizer.pt
