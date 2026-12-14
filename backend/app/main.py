@@ -56,6 +56,8 @@ class PredictionResponse(BaseModel):
     status: str
     is_leaf: bool | None
     leaf_score: float | None
+    health_status: str | None = None
+    health_score: float | None = None
     diagnosis_status: str
     crop: str | None = None
     disease: str | None = None
@@ -328,6 +330,8 @@ async def predict(request: Request, image: UploadFile = File(...)) -> JSONRespon
         status=result["status"],
         is_leaf=result["is_leaf"],
         leaf_score=result["leaf_score"],
+        health_status=result.get("health_status"),
+        health_score=result.get("health_score"),
         diagnosis_status=result["diagnosis_status"],
         crop=result.get("crop"),
         disease=result.get("disease"),

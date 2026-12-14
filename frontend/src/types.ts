@@ -38,6 +38,8 @@ export interface PredictionResult {
   status: ScreeningStatus
   is_leaf: boolean | null
   leaf_score: number | null
+  health_status?: 'HEALTHY' | 'UNHEALTHY' | 'UNCERTAIN' | 'NOT_APPLICABLE' | null
+  health_score?: number | null
   diagnosis_status: DiagnosisStatus
   crop: string | null
   disease: string | null

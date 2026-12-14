@@ -13,7 +13,14 @@ import torch
 import torch.nn as nn
 from PIL import Image
 from torchvision import transforms
-from torchvision.models import MobileNet_V3_Small_Weights, mobilenet_v3_small
+from torchvision.models import (
+    EfficientNet_B0_Weights,
+    MobileNet_V3_Large_Weights,
+    MobileNet_V3_Small_Weights,
+    efficientnet_b0,
+    mobilenet_v3_large,
+    mobilenet_v3_small,
+)
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 CONFIGS_DIR = ROOT_DIR / "configs"
@@ -78,8 +85,15 @@ def build_train_transform(cfg: dict[str, Any] | None = None) -> transforms.Compo
     )
 
 
+_BACKBONE_SPECS: dict[str, tuple[Any, Any, int]] = {
+    "mobilenet_v3_small": (mobilenet_v3_small, MobileNet_V3_Small_Weights.DEFAULT, 576),
+    "mobilenet_v3_large": (mobilenet_v3_large, MobileNet_V3_Large_Weights.DEFAULT, 960),
+    "efficientnet_b0": (efficientnet_b0, EfficientNet_B0_Weights.DEFAULT, 1280),
+}
+
+
 class LeafGuardModel(nn.Module):
-    """Shared MobileNetV3-Small backbone with binary leaf gate and K-way disease head."""
+    """Shared backbone (MobileNetV3 / EfficientNet) with binary leaf gate and K-way disease head."""
 
     def __init__(
         self,
@@ -87,13 +101,18 @@ class LeafGuardModel(nn.Module):
         hidden_dim: int = 128,
         dropout: float = 0.2,
         pretrained: bool = True,
+        backbone: str = "mobilenet_v3_small",
     ) -> None:
         super().__init__()
-        weights = MobileNet_V3_Small_Weights.DEFAULT if pretrained else None
-        backbone = mobilenet_v3_small(weights=weights)
-        self.features = backbone.features
-        self.avgpool = backbone.avgpool
-        self.feature_dim = 576
+        if backbone not in _BACKBONE_SPECS:
+            raise ValueError(f"Unsupported backbone '{backbone}'. Choose from: {sorted(_BACKBONE_SPECS)}")
+        builder, default_weights, feature_dim = _BACKBONE_SPECS[backbone]
+        weights = default_weights if pretrained else None
+        net = builder(weights=weights)
+        self.backbone_name = backbone
+        self.features = net.features
+        self.avgpool = net.avgpool
+        self.feature_dim = feature_dim
         self.num_disease_classes = num_disease_classes
 
         self.leaf_head = nn.Sequential(
@@ -238,6 +257,7 @@ def load_inference_bundle(
         hidden_dim=cfg["hidden_dim"],
         dropout=cfg["dropout"],
         pretrained=False,
+        backbone=cfg.get("backbone", "mobilenet_v3_small"),
     )
     model.load_state_dict(state, strict=True)
     model.to(device)
@@ -253,6 +273,28 @@ def load_inference_bundle(
         artifact_sha256=actual_sha256,
         artifact_bytes=actual_bytes,
     )
+
+
+def _compute_health_triage(
+    probs: torch.Tensor,
+    classes: list[dict[str, Any]],
+    min_health_confidence: float = 0.85,
+) -> tuple[str, float]:
+    """Aggregate class probabilities into 2-level leaf health triage (HEALTHY / UNHEALTHY / UNCERTAIN)."""
+    healthy_indices = [
+        idx for idx, cls in enumerate(classes)
+        if str(cls.get("disease", "")).strip().lower() == "healthy"
+        or str(cls.get("canonical_label", "")).endswith("_healthy")
+    ]
+    if not healthy_indices:
+        return "UNCERTAIN", 0.0
+    p_healthy = float(probs[healthy_indices].sum().item())
+    p_unhealthy = max(0.0, min(1.0, 1.0 - p_healthy))
+    if p_healthy >= min_health_confidence:
+        return "HEALTHY", round(p_healthy, 4)
+    if p_unhealthy >= min_health_confidence:
+        return "UNHEALTHY", round(p_unhealthy, 4)
+    return "UNCERTAIN", round(max(p_healthy, p_unhealthy), 4)
 
 
 def predict_pil_image(
@@ -293,6 +335,8 @@ def predict_pil_image(
             "status": "NON_LEAF",
             "is_leaf": False,
             "leaf_score": round(leaf_score, 4),
+            "health_status": "NOT_APPLICABLE",
+            "health_score": None,
             "diagnosis_status": "NOT_APPLICABLE",
             "crop": None,
             "disease": None,
@@ -307,6 +351,8 @@ def predict_pil_image(
             "status": "UNCERTAIN",
             "is_leaf": None,
             "leaf_score": round(leaf_score, 4),
+            "health_status": "UNCERTAIN",
+            "health_score": None,
             "diagnosis_status": "UNCERTAIN",
             "crop": None,
             "disease": None,
@@ -316,38 +362,53 @@ def predict_pil_image(
             "ood_distance": round(ood_distance, 4) if ood_distance is not None else None,
         }
 
-    # Leaf accepted; now apply disease confidence, margin, and optional OOD distance gate.
+    # Leaf accepted; compute 2-level health triage and disease confidence/margin/OOD gates.
     classes = bundle.labels["disease_classes"]
     predicted_cls = classes[top1_idx]
     min_conf = float(dis_gate["min_confidence"])
     min_margin = float(dis_gate["min_margin"])
     max_ood = dis_gate.get("max_ood_distance")
+    min_health_conf = float(dis_gate.get("min_health_confidence", 0.85))
+    health_status, health_score = _compute_health_triage(probs, classes, min_health_confidence=min_health_conf)
 
     if max_ood is not None and ood_distance is not None and ood_distance > float(max_ood):
         return {
             "status": "LEAF_DETECTED",
             "is_leaf": True,
             "leaf_score": round(leaf_score, 4),
+            "health_status": "UNCERTAIN",
+            "health_score": health_score,
             "diagnosis_status": "UNSUPPORTED",
             "crop": None,
             "disease": None,
             "disease_score": round(top1_prob, 4),
             "calibrated": {"leaf_gate": calibrated, "disease_temperature": temperature if calibrated else None},
-            "reason": "Leaf detected, but visual features fall outside supported tomato/potato disease classes.",
+            "reason": "Leaf detected, but visual features fall outside supported disease classes.",
             "ood_distance": round(ood_distance, 4),
         }
 
     if top1_prob < min_conf or margin < min_margin:
+        triage_reason = (
+            "Leaf detected and appears unhealthy/stressed, though exact disease species confidence is below threshold."
+            if health_status == "UNHEALTHY"
+            else (
+                "Leaf detected and appears healthy, though exact crop species confidence is below threshold."
+                if health_status == "HEALTHY"
+                else "Leaf detected, but disease prediction confidence/margin is below acceptance threshold."
+            )
+        )
         return {
             "status": "LEAF_DETECTED",
             "is_leaf": True,
             "leaf_score": round(leaf_score, 4),
+            "health_status": health_status,
+            "health_score": health_score,
             "diagnosis_status": "UNCERTAIN",
             "crop": None,
             "disease": None,
             "disease_score": round(top1_prob, 4),
             "calibrated": {"leaf_gate": calibrated, "disease_temperature": temperature if calibrated else None},
-            "reason": "Leaf detected, but disease prediction confidence/margin is below acceptance threshold.",
+            "reason": triage_reason,
             "ood_distance": round(ood_distance, 4) if ood_distance is not None else None,
         }
 
@@ -355,6 +416,8 @@ def predict_pil_image(
         "status": "LEAF_DETECTED",
         "is_leaf": True,
         "leaf_score": round(leaf_score, 4),
+        "health_status": health_status,
+        "health_score": health_score,
         "diagnosis_status": "SUPPORTED",
         "crop": predicted_cls["crop"],
         "disease": predicted_cls["disease"],

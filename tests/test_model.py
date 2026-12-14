@@ -108,3 +108,31 @@ def test_decision_threshold_boundaries() -> None:
     res_ood = predict_pil_image(bundle, img)
     assert res_ood["status"] == "LEAF_DETECTED"
     assert res_ood["diagnosis_status"] == "UNSUPPORTED"
+
+
+def test_multi_backbone_shapes() -> None:
+    for backbone_name, expected_dim in [("mobilenet_v3_large", 960), ("efficientnet_b0", 1280)]:
+        m = LeafGuardModel(num_disease_classes=10, pretrained=False, backbone=backbone_name)
+        m.eval()
+        x = torch.randn(2, 3, 224, 224)
+        leaf_logit, dis_logits, feats = m(x)
+        assert leaf_logit.shape == (2, 1)
+        assert dis_logits.shape == (2, 10)
+        assert feats.shape == (2, expected_dim)
+
+
+def test_health_triage_aggregation() -> None:
+    from ml.model import _compute_health_triage
+
+    classes = [
+        {"canonical_label": "tomato_early_blight", "disease": "Early blight"},
+        {"canonical_label": "tomato_late_blight", "disease": "Late blight"},
+        {"canonical_label": "tomato_healthy", "disease": "Healthy"},
+    ]
+    # Split unhealthy mass (0.45 + 0.45 = 0.90) -> UNHEALTHY even though top1=0.45 is low margin
+    status_u, score_u = _compute_health_triage(torch.tensor([0.45, 0.45, 0.10]), classes, min_health_confidence=0.85)
+    assert status_u == "UNHEALTHY"
+    assert score_u >= 0.89
+    status_h, score_h = _compute_health_triage(torch.tensor([0.05, 0.05, 0.90]), classes, min_health_confidence=0.85)
+    assert status_h == "HEALTHY"
+    assert score_h >= 0.89

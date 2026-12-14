@@ -361,6 +361,28 @@ export default function App() {
                         </span>
                       </div>
 
+                      {result.health_status && result.health_status !== 'NOT_APPLICABLE' && (
+                        <div className="verdict-row" style={{ marginTop: 8 }}>
+                          <span className="kv-label">Leaf health</span>
+                          <span
+                            className="mono"
+                            style={{
+                              fontSize: 12,
+                              fontWeight: 600,
+                              color:
+                                result.health_status === 'HEALTHY'
+                                  ? '#1f6b3b'
+                                  : result.health_status === 'UNHEALTHY'
+                                    ? '#9a3412'
+                                    : 'var(--text-muted)',
+                            }}
+                          >
+                            {result.health_status}
+                            {result.health_score != null ? ` (${formatPct(result.health_score)})` : ''}
+                          </span>
+                        </div>
+                      )}
+
                       {result.diagnosis_status === 'SUPPORTED' ? (
                         <>
                           <div className="disease-grid">
