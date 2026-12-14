@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import pickle
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -215,6 +216,7 @@ def load_inference_bundle(
     manifest_path: Path | None = None,
     device: str = "cpu",
     verify_manifest: bool = True,
+    allow_trusted_pkl: bool = False,
 ) -> InferenceBundle:
     """Load weights_only state_dict safely, verify manifest & schema compatibility, and prepare inference bundle."""
     cfg = load_model_config(config_path)
@@ -254,8 +256,21 @@ def load_inference_bundle(
                 f"Class count mismatch: manifest={manifest['num_disease_classes']} != config={cfg['num_disease_classes']}."
             )
 
-    state = torch.load(io.BytesIO(w_path.read_bytes()), map_location=device, weights_only=True)
-    prototypes = state.pop("ood_prototypes", None)
+    if w_path.suffix.lower() == ".pkl":
+        if not allow_trusted_pkl:
+            raise ValueError(
+                "Refusing to load .pkl without allow_trusted_pkl=True. "
+                "Prefer .pt (weights_only=True) or .onnx for untrusted paths."
+            )
+        payload = pickle.loads(w_path.read_bytes())
+        if not isinstance(payload, dict) or payload.get("format") != "leafguard_numpy_state_pkl_v1":
+            raise ValueError("Invalid LeafGuard .pkl artifact schema.")
+        state = {k: torch.from_numpy(v.copy()) for k, v in payload["state_dict"].items()}
+        proto_np = payload.get("ood_prototypes")
+        prototypes = torch.from_numpy(proto_np.copy()) if proto_np is not None else None
+    else:
+        state = torch.load(io.BytesIO(w_path.read_bytes()), map_location=device, weights_only=True)
+        prototypes = state.pop("ood_prototypes", None)
     model = LeafGuardModel(
         num_disease_classes=cfg["num_disease_classes"],
         hidden_dim=cfg["hidden_dim"],

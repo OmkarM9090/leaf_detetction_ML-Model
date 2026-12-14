@@ -1,0 +1,11 @@
+{
+  "source_pt": "D:\\leafdetatction\\artifacts\\leafguard_effb0.pt",
+  "pkl_path": "D:\\leafdetatction\\artifacts\\leafguard_effb0_state.pkl",
+  "pkl_bytes": 17748285,
+  "pkl_mb": 16.926,
+  "pkl_sha256": "2931efa6cf699d33acc745e20eabe1f2dc6153fe666a5992d57861387d586e41",
+  "max_abs_diff_leaf_logit": 0.0,
+  "max_abs_diff_disease_logits": 0.0,
+  "max_abs_diff_features": 0.0,
+  "top1_match": true
+}

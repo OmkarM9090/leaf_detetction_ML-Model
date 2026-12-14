@@ -59,7 +59,7 @@ class PredictionOutput:
     model_version: str
     inference_ms: float
     ood_distance: float | None = None
-    localization: None = None
+    localization: list[dict[str, Any]] | None = None
     advisory: AdvisoryEntry | None = None
     health_status: str | None = None
     health_score: float | None = None

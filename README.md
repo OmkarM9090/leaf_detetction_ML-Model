@@ -1,186 +1,156 @@
-# LeafGuard AI
+# LeafGuard AI — Drone Crop Health & Pluto Camera Integration Platform
 
-Compact botanical leaf screening and plant disease triage using a shared **MobileNetV3-Small** (`MobileNet_V3_Small_Weights.DEFAULT`) backbone with two lightweight heads:
-1. **Binary leaf gate** (`LEAF_DETECTED` / `UNCERTAIN` / `NON_LEAF`)
-2. **7-class joint crop/disease head** (`tomato_healthy`, `tomato_early_blight`, `tomato_late_blight`, `tomato_bacterial_spot`, `potato_healthy`, `potato_early_blight`, `potato_late_blight`)
+LeafGuard AI is a standalone agricultural computer-vision inference package, classroom drone-camera demonstration suite, and optional FastAPI/React screening platform for botanical leaf verification, 2-level Healthy/Unhealthy triage, 38-class crop-disease screening, and optional leaf bounding-box localization.
 
-Disease loss is masked strictly to verified supported disease examples; non-leaf negatives and unseen-crop leaves never receive arbitrary disease labels. Inference uses calibrated leaf reject/accept thresholds, temperature scaling, top-2 margin gating, and L2-normalized class prototype cosine distance for OOD rejection.
-
-> **Disclaimer:** Visual screening estimate only, not a laboratory diagnosis. Whole-image classification (single dominant leaf recommended); no bounding boxes or leaf counts are produced.
+> **Developer Attribution:** Omkar Mahadik (`OmkarM9090/leaf_detetction_ML-Model`)  
+> **Official Client Camera Reference:** Drona Aviation `PROJECTS_WITH_PYTHON` (`PlutoCam`, inspected commit `5461bb36691d5abf6a5239e990c5cf8ca60d4e33`) & `plutocam==0.5.0` (Apache-2.0)  
+> **Hardware Verification Status:** **`HARDWARE_VERIFICATION_PENDING`** (All subprocess decoding, BGR-to-RGB conversion, timeout/reconnect, and model inference paths are verified in automated tests using simulated streams and recorded videos; physical Pluto X / Pluto 1.2 camera verification awaits live drone hardware.)
 
 ---
 
-## Prerequisites (First-Time Setup)
-
-Before running LeafGuard AI on a new machine, install:
-1. **Python 3.11+** (includes `pip` and `venv`) — https://www.python.org/downloads/ *(on Windows, check "Add Python to PATH")*
-2. **Node.js 18+ (LTS)** (includes `npm`, needed once to build the React UI) — https://nodejs.org/
-3. **Git** (if cloning from GitHub) — https://git-scm.com/downloads
-
----
-
-## Option A: One-Command Setup & Launch (Recommended)
-
-If you cloned from GitHub or extracted **`leafguard-ai-with-artifact.zip`** (already includes the trained 4.61 MB model in `artifacts/leafguard_mv3small.pt`):
-
-### Windows (PowerShell)
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\setup_and_run.ps1
-```
-
-### macOS / Linux
-```bash
-chmod +x ./scripts/setup_and_run.sh
-./scripts/setup_and_run.sh
-```
-
-If you received **`leafguard-ai-source.zip`** (source-only, without the trained `.pt` file), pass `-Train` / `--train` to automatically download the public datasets, train, calibrate, evaluate, and launch the app:
-```powershell
-# Windows (downloads datasets + trains + calibrates + evaluates + starts app)
-powershell -ExecutionPolicy Bypass -File .\scripts\setup_and_run.ps1 -Train
-```
-```bash
-# macOS / Linux
-./scripts/setup_and_run.sh --train
-```
-
-Once the server prints `Uvicorn running on http://127.0.0.1:8000`, open **http://127.0.0.1:8000** in your browser.
+## 1. Key Capabilities & Classroom Use Case
+- **Standalone Python Execution (No Web Server Required):** Run single-image, webcam, recorded MP4, and live Pluto drone camera demos directly from Python (`leafguard_sdk`) without starting FastAPI, React, or Node.js, and without internet access or cloud GPUs.
+- **Pluto Camera Compatibility:** Built for Drona Aviation **Pluto X** and **Pluto 1.2** Wi-Fi camera modules (`plutocam stream start --out-file -` piped into `ffmpeg` raw BGR24), with configurable resolution (`1280x720` default for classroom speed or `2048x1152` native), exact byte-frame assembly, stderr draining (prevents pipe deadlocks), stale-frame dropping, and bounded reconnects.
+- **2-Level Triage + 38-Class Screening:**
+  1. **Leaf Gate:** Rejects non-leaf objects (phones, hands, soil, machinery).
+  2. **2-Level Health Triage (`HEALTHY` / `UNHEALTHY` / `UNCERTAIN`):** Flags stressed/diseased leaves even when fine-grained disease classes are ambiguous.
+  3. **38 Supported Crop-Condition Classes across 14 Crops:** Apple, Blueberry, Cherry, Corn, Grape, Orange, Peach, Bell Pepper, Potato, Raspberry, Soybean, Squash, Strawberry, Tomato (`configs/labels.json`).
+  4. **Out-of-Distribution (OOD) Guard:** Temperature scaling (`T=1.0304`), margin gating (`0.075`), and prototype cosine distance (`max_ood_distance=0.41`) reject unseen crops (e.g., Rice/Paddy) instead of forcing wrong labels.
+- **Optional Leaf Localization (`--detect`):** `SSDLite320-MobileNetV3-Large` (`BSD-3-Clause`, `8.69 MB`) provides real pixel bounding boxes (`AP@0.5 = 87.95%`).
+- **Safety Boundary:** Zero flight-control, arm/disarm, navigation, or spraying logic. Predictions never trigger drone actuation.
 
 ---
 
-## Option B: Step-by-Step Manual Setup
+## 2. Architecture Overview
 
-### 1. Extract or Clone the Project
-Open a terminal in the project root folder (`leafdetatction/`).
+```
++-----------------------+     H.264 / stdout     +----------------------------------+
+|  Drona Pluto Camera   | ---------------------> |  ffmpeg -vf scale=W:H -pix_fmt   |
+|  (plutocam stream)    |                        |  bgr24 -f rawvideo -             |
++-----------------------+                        +----------------------------------+
+                                                                  |
+                                                   Exact W*H*3 BGR24 frame reads
+                                                   (latest-frame deque, stderr drain)
+                                                                  v
++-----------------------+     PredictionOutput   +----------------------------------+
+|  OpenCV Classroom HUD | <--------------------- |  LeafGuardClient (leafguard_sdk) |
+|  (examples/pluto_demo)|                        |  - Optional SSDLite320 boxes     |
+|  [Q/ESC]=Quit [C]=Cap |                        |  - EfficientNet-B0 dual-head     |
++-----------------------+                        |  - Calibrated OOD + ICAR/APEDA KB|
+                                                 +----------------------------------+
+```
 
-### 2. Create a Python Virtual Environment & Install Dependencies
+---
+
+## 3. Model Artifacts, Formats & Actual Measured Evaluation (`v3.0.0`)
+
+| Artifact | Format | Size | Recommended Role | SHA-256 (Prefix) |
+|---|---|---|---|---|
+| `artifacts/leafguard_effb0.pt` | PyTorch `weights_only=True` | `17.01 MB` (`17,839,433` B) | **Default Python SDK & Windows runtime** | `54ed72f0f599` |
+| `artifacts/leafguard_effb0.onnx` | ONNX (`opset_version=18`) | `16.55 MB` (`17,353,196` B) | **Fastest CPU runtime (`2.2x` speedup)** on Python 3.12 / Linux / Docker | `6f5ec77491a1` |
+| `artifacts/leafguard_effb0_state.pkl` | Pure NumPy-dict `.pkl` | `16.93 MB` (`17,748,285` B) | Client `.pkl` compatibility (`allow_trusted_pkl=True`, `0.0` parity diff) | `2931efa6cf69` |
+| `artifacts/leafguard_ssdlite_leaf.pt` | PyTorch `weights_only=True` | `8.69 MB` (`9,112,261` B) | Optional 1-class leaf box detector (`--detect`) | `478f02d08c16` |
+| `artifacts/leafguard_mv3small.pt` | PyTorch `weights_only=True` | `4.61 MB` (`4,837,442` B) | Preserved v2 rollback baseline | `db5aa34cd610` |
+
+### Verified Evaluation Metrics (`reports/evaluation_report.json`)
+- **Controlled Holdout (`test_controlled`, `n=1,208`):** Leaf recall **`100.00%`**, Non-leaf specificity **`98.95%`**, Hard-negative rejection **`100.00%`**, Selective macro F1 **`94.49%`** (cov `94.07%`), Healthy/Unhealthy triage **`99.18%`**.
+- **Real-World Field Holdout (`test_field`, `n=220` PlantDoc):** Leaf recall **`99.09%`**, Selective macro F1 **`64.89%`** (vs `52.20%` v2 baseline), Selective acc **`76.04%`**, **2-Level Healthy/Unhealthy triage `93.10%` at `92.27%` coverage**.
+- **Unseen-Crop OOD Holdout (`test_ood`, `n=81` AgML Rice `CC-BY-4.0`):** Leaf recall **`91.36%`**, **OOD Rejection Rate `95.06%`** (`4.94%` false acceptance).
+- **Leaf Detector (`PlantDoc-Object-Detection-Dataset` `TEST`, `n=236` images / `452` boxes):** **`AP@0.5 = 87.95%`**, Precision@0.35 = `80.22%`, Recall@0.35 = `82.52%`.
+- **ONNX CPU Benchmark (Linux x86_64):** `max_abs_diff <= 6.20e-06`, `100%` top-1 match, ONNX CPU `p50 = 23.10 ms` vs PyTorch CPU `50.81 ms` (`2.2x` speedup).
+
+---
+
+## 4. Prerequisites & Installation
+
+### Supported Python Versions
+- **Python 3.12 (Recommended):** Supports PyTorch, OpenCV, `plutocam`, `python-docx`, and `onnxruntime`.
+- **Python 3.13–3.15:** Supported with PyTorch `.pt` / `.pkl` runtime (note: `onnxruntime` wheels may not be published for Python 3.15 on Windows yet).
+
+### Step 1: Install FFmpeg & Verify PATH
+- **Windows:** Download from [BtbN FFmpeg Builds](https://github.com/BtbN/FFmpeg-Builds/releases) or `winget install Gyan.FFmpeg`, then add `ffmpeg\bin` to System `PATH`.
+- **Ubuntu/Debian Linux:** `sudo apt-get update && sudo apt-get install -y ffmpeg`
+- Verify:
+  ```powershell
+  ffmpeg -version
+  ```
+
+### Step 2: Create Virtual Environment & Install Dependencies
 ```powershell
-# Windows (PowerShell)
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements-runtime.txt
+pip install -r requirements-client.txt
+pip install plutocam
 ```
-*(If you plan to train, evaluate, or run `pytest`, install `pip install -r requirements.txt` instead.)*
-
-```bash
-# macOS / Linux
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements-runtime.txt
-```
-
-### 3. Build the Frontend UI
-```powershell
-cd frontend
-npm install
-npm run build
-cd ..
-```
-This builds `frontend/dist/`, which the FastAPI backend serves automatically on port `8000`.
-
-### 4. Start the Application
-```powershell
-python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
-```
-Open **http://127.0.0.1:8000** in your browser.
-
-*(Optional)* For frontend hot-reload during UI development (starts **both** backend on `8000` and Vite frontend on `5173` in one command):
-```powershell
-# Windows (PowerShell)
-powershell -ExecutionPolicy Bypass -File .\scripts\run_dev.ps1
-```
-```bash
-# macOS / Linux
-chmod +x ./scripts/run_dev.sh
-./scripts/run_dev.sh
-```
-Then open **http://localhost:5173**.
+*(For full web UI + dev/test tools, install `pip install -r requirements.txt`.)*
 
 ---
 
-## Retraining Locally or on Google Colab / Kaggle
+## 5. Classroom Demonstration Commands
 
-You can run the full ML pipeline locally or upload `notebooks/train_colab.ipynb` to **Google Colab** (`Runtime -> Change runtime type -> GPU`) or **Kaggle** (`Settings -> Accelerator -> GPU`):
+### Step A: Official Drona Pluto Camera Connection Test
+1. Power on your Pluto drone on a **stationary, flat, safe surface** (props disarmed).
+2. Connect your laptop Wi-Fi to the Pluto camera's Wi-Fi network.
+3. Verify the raw stream with Drona Aviation's official test command:
+   ```powershell
+   plutocam stream start --out-file - | ffplay -i -fflags nobuffer -flags low_delay -probesize 32 -sync ext -
+   ```
 
-```powershell
-# 1. Selective download, validation, deduplication, leakage audit, and group splitting
-python -m ml.prepare_data --max-pv-per-class 200 --max-ood-per-class 50 --max-coco-ordinary 400 --max-coco-hard 200
+### Step B: Run LeafGuard AI Demos
+1. **Single Image Demo:**
+   ```powershell
+   python examples/image_demo.py --image path/to/leaf.jpg --detect
+   ```
+2. **Local Webcam Demo:**
+   ```powershell
+   python examples/webcam_demo.py --camera 0 --interval 0.5 --detect
+   ```
+3. **Recorded Drone/Field Video Demo:**
+   ```powershell
+   python examples/video_demo.py --video path/to/flight.mp4 --fps 3.0 --show --detect
+   ```
+4. **Live Pluto Drone Camera Demo (Classroom):**
+   ```powershell
+   python examples/pluto_demo.py --width 1280 --height 720 --interval 0.5 --detect
+   ```
+   Controls: **`Q`** or **`ESC`** to exit cleanly, **`C`** to save the current frame + prediction JSON to `captures/`.
 
-# 2. Train frozen heads + validation-driven partial fine-tuning
-python -m ml.train --head-epochs 8 --finetune-epochs 5 --batch-size 32
+---
 
-# 3. Calibrate leaf thresholds, disease temperature scaling, and OOD prototype distance
-python -m ml.calibrate
+## 6. Python SDK Quickstart (Offline, No Server Needed)
 
-# 4. Evaluate on untouched controlled, field (PlantDoc), and OOD test splits
-python -m ml.evaluate --device cpu
+```python
+from leafguard_sdk import LeafGuardClient
 
-# 5. Run unit and API tests
-python -m pytest -v tests/
-```
+client = LeafGuardClient(enable_detector=True)  # Offline CPU inference
+result = client.predict_image("leaf.jpg")
+print(result.status, result.health_status, result.crop, result.disease, result.disease_score)
 
-To package clean shareable ZIPs (`leafguard-ai-source.zip` and `leafguard-ai-with-artifact.zip`):
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\package.ps1
+# For OpenCV BGR frames (e.g. from PlutoCam or VideoCapture):
+# pred = client.predict_bgr_frame(bgr_frame)
+
+# Optional trusted .pkl loading (only for verified LeafGuard state pkl):
+# pkl_client = LeafGuardClient(weights_path="artifacts/leafguard_effb0_state.pkl", verify_manifest=False, allow_trusted_pkl=True)
 ```
 
 ---
 
-## Project Structure
-- `backend/app/main.py` — FastAPI server (`/health`, `/api/v1/model-info`, `/api/v1/predict`, `/api/v1/evaluation`, static UI serving)
-- `frontend/` — React + TypeScript + Vite UI
-- `ml/` — `prepare_data.py`, `model.py`, `train.py`, `calibrate.py`, `evaluate.py`
-- `configs/` — `labels.json`, `model_config.json`, `thresholds.json`
-- `artifacts/` — Compact inference artifact (`leafguard_mv3small.pt`, 4.24 MB)
-- `notebooks/train_colab.ipynb` — Portable Colab/Kaggle GPU training notebook
-- `reports/` — Cleaning, training, calibration, and evaluation reports
-- `scripts/` — `setup_and_run.ps1`, `setup_and_run.sh`, `package.ps1`
-- `tests/` — Data cleaning, model, and API test suite
+## 7. Full Web App (Optional) & Automated Tests
+- **Optional React + FastAPI Web UI:** `powershell -ExecutionPolicy Bypass -File .\scripts\run_dev.ps1` (`http://localhost:5173`).
+- **Run Automated Tests (29 tests):**
+  ```powershell
+  .\.venv\Scripts\python.exe -m pytest -v tests/
+  ```
 
 ---
 
-## Troubleshooting
-- **PowerShell script blocked:** Run with `powershell -ExecutionPolicy Bypass -File .\scripts\setup_and_run.ps1`.
-- **Port 8000 already in use:** Pass `-Port 8001` (Windows) or `--port=8001` (Linux/macOS) or `--port 8001` to `uvicorn`.
-- **Model unavailable in UI:** Ensure `artifacts/leafguard_mv3small.pt` exists (included in `leafguard-ai-with-artifact.zip`, or generated by running with `-Train`).
+## 8. Documentation & Handover Guides
+- [LeafGuard_Pluto_Integration_Guide.docx](file:///d:/leafdetatction/docs/LeafGuard_Pluto_Integration_Guide.docx) — Principal engineering & client integration guide
+- [LeafGuard_Student_Lab_Manual.docx](file:///d:/leafdetatction/docs/LeafGuard_Student_Lab_Manual.docx) — Beginner-friendly college student lab manual
+- [HARDWARE_ACCEPTANCE_CHECKLIST.md](file:///d:/leafdetatction/docs/HARDWARE_ACCEPTANCE_CHECKLIST.md) — Physical Pluto camera acceptance checklist
+- [MODEL_CARD.md](file:///d:/leafdetatction/MODEL_CARD.md) & [DATASET_PROVENANCE.md](file:///d:/leafdetatction/docs/DATASET_PROVENANCE.md) — Licenses, attribution, and limitations
 
----
-
-## Measured Performance & Artifact Summary
-
-- **Model Version:** `leafguard-mv3small-v2.0.0` (38 classes across 14 crops)
-- **Training Hardware:** NVIDIA GeForce RTX 2050 (4 GB VRAM, CUDA 12.6)
-- **Selected Stage:** `frozen_transfer_learning` (validation composite `0.8755`)
-- **Inference Artifact:** `artifacts/leafguard_mv3small.pt` — **4.61 MB** (`4,837,442` bytes, `weights_only=True` state dict + OOD prototypes)
-- **Artifact SHA-256:** `db5aa34cd610d7fe1af6e3219450e5d52174bfc52e9c2d041f4536ac424ee1c2`
-- **CPU Inference Latency:** `p50 = 12.09 ms`, `p95 = 15.12 ms` (40 warmed runs)
-
-### Untouched Evaluation Results
-| Split | Samples | Leaf Acceptance Recall | Strict Neg Rejection | Hard Neg Rejection | Disease Macro-F1 (Selective) | End-to-End Accuracy |
-|---|---:|---:|---:|---:|---:|---:|
-| `test_controlled` (PlantVillage + COCO + Plain-Bg Objects) | 888 (714 leaves, 174 neg, 57 hard neg) | **99.86%** | **100.0%** | **100.0%** | **93.83%** (94.26% cov) | **88.94%** |
-| `test_field` (PlantDoc Official Test) | 222 leaves | **98.65%** | — | — | **52.2%** (45.05% cov) | 28.83% |
-
----
-
-## Cloning from GitHub (For New Users)
-
-```bash
-git clone https://github.com/<your-username>/leafguard-ai.git
-cd leafguard-ai
-```
-Then run **Option A** (`.\scripts\setup_and_run.ps1` on Windows or `./scripts/setup_and_run.sh` on macOS/Linux).
-
-## Pushing to GitHub (Repo Maintainer)
-
-`.gitignore` already excludes `.venv/`, `node_modules/`, `frontend/dist/`, `data/`, `checkpoints/`, `*.zip`, `.env`, and caches so only clean source code, configs, reports, docs, and the compact `4.61 MB` `artifacts/leafguard_mv3small.pt` are committed:
-
-```powershell
-git init
-git status                  # Verify no data/, .venv/, node_modules/, or *.zip appear
-git add .
-git commit -m "Initial LeafGuard AI release (38-class MobileNetV3-Small)"
-git branch -M main
-git remote add origin https://github.com/<your-username>/leafguard-ai.git
-git push -u origin main
-```
+## 9. Limitations & Attribution
+- Covers **38 crop-condition classes across 14 crops**; unseen crops/diseases are flagged `UNSUPPORTED` or `UNCERTAIN` rather than forced.
+- Visual screening only — not a laboratory agronomic diagnosis. Do not apply chemical treatments without local agricultural expert (KVK) confirmation.
+- **Licenses & Attribution:** Classifier/detector backbones (`torchvision` BSD-3-Clause); PlantVillage (`CC0`), PlantDoc & PlantDoc-Object-Detection (`CC-BY-4.0`), AgML Rice (`CC-BY-4.0`), `plutocam` (`Apache-2.0`), Drona Aviation `PROJECTS_WITH_PYTHON` (attributed).
