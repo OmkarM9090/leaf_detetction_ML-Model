@@ -230,17 +230,19 @@ def run_training(
     preload_max_mb: int = 0,
     resume: bool = False,
     seed: int = 42,
+    backbone: str | None = None,
 ) -> dict[str, Any]:
     """Execute frozen-backbone transfer learning and optional partial fine-tuning."""
     set_seed(seed)
     cfg = load_model_config()
+    chosen_backbone = backbone or cfg.get("backbone", "mobilenet_v3_small")
     labels_cfg = load_labels_config()
     num_classes = cfg["num_disease_classes"]
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     gpu_name = torch.cuda.get_device_name(0) if device == "cuda" else "CPU"
     use_amp = device == "cuda"
-    print(f"[Train] Device: {device} ({gpu_name}), AMP: {use_amp}")
+    print(f"[Train] Backbone: {chosen_backbone} | Device: {device} ({gpu_name}), AMP: {use_amp}")
 
     rows = load_manifest_rows()
     train_rows = [r for r in rows if r["split"] == "train"]
@@ -331,6 +333,7 @@ def run_training(
         hidden_dim=cfg["hidden_dim"],
         dropout=cfg["dropout"],
         pretrained=True,
+        backbone=chosen_backbone,
     ).to(device)
     model.freeze_backbone()
 
@@ -471,6 +474,7 @@ def main() -> None:
     parser.add_argument("--resume", action="store_true", help="Resume from latest checkpoint if present.")
     parser.add_argument("--no-finetune", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--backbone", type=str, default=None, choices=["mobilenet_v3_small", "mobilenet_v3_large", "efficientnet_b0"])
     args = parser.parse_args()
     run_training(
         head_epochs=args.head_epochs,
@@ -480,6 +484,7 @@ def main() -> None:
         preload_max_mb=args.preload_max_mb,
         resume=args.resume,
         seed=args.seed,
+        backbone=args.backbone,
     )
 
 

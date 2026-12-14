@@ -782,14 +782,22 @@ def prepare_datasets(
         if r.split == "pending_ood":
             r.split = "cal_ood" if r.group_id in cal_ood_groups else "test_ood"
 
-    # Assign pending_field_train -> train (80%) / val (20%) by group
+    # Assign pending_field_train -> train (70%) / val (15%) / cal (15%) by group
+    # Including field samples in `cal` prevents studio-only threshold calibration bias.
     field_train_groups = sorted({r.group_id for r in filtered_records if r.split == "pending_field_train"})
     rng.shuffle(field_train_groups)
-    cut_ft = int(round(0.8 * len(field_train_groups)))
-    ft_train_groups = set(field_train_groups[:cut_ft])
+    cut_ft_train = int(round(0.70 * len(field_train_groups)))
+    cut_ft_val = int(round(0.85 * len(field_train_groups)))
+    ft_train_groups = set(field_train_groups[:cut_ft_train])
+    ft_val_groups = set(field_train_groups[cut_ft_train:cut_ft_val])
     for r in filtered_records:
         if r.split == "pending_field_train":
-            r.split = "train" if r.group_id in ft_train_groups else "val"
+            if r.group_id in ft_train_groups:
+                r.split = "train"
+            elif r.group_id in ft_val_groups:
+                r.split = "val"
+            else:
+                r.split = "cal"
 
     # Write manifests
     manifest_csv = MANIFESTS_DIR / "manifest.csv"
