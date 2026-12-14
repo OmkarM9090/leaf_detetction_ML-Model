@@ -61,6 +61,8 @@ class PredictionOutput:
     ood_distance: float | None = None
     localization: None = None
     advisory: AdvisoryEntry | None = None
+    health_status: str | None = None
+    health_score: float | None = None
 
 
 @dataclass(frozen=True)

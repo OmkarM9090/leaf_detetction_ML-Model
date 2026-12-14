@@ -5,7 +5,7 @@
 **Preserved Baseline Artifact:** `artifacts/leafguard_mv3small.pt` (`4,837,442` bytes, SHA-256 `db5aa34cd610d7fe1af6e3219450e5d52174bfc52e9c2d041f4536ac424ee1c2`)
 
 ## Summary of Verified Progress
-- **Phases 0, 1, 2, 4, 5, 6, 7 (Local Engineering & Verification):** Complete on `production-upgrade` (`19/19` pytest passed in `22.14s` on Python 3.15, frontend `tsc -b && vite build` passed, release ZIPs packaged).
+- **Phases 0, 1, 2, 4, 5, 6, 7 (Local Engineering & Verification):** Complete on `production-upgrade` (`21/21` pytest passed in `14.68s` on Python 3.15, multi-backbone `mobilenet_v3_small`/`mobilenet_v3_large`/`efficientnet_b0` + 2-level `HEALTHY`/`UNHEALTHY`/`UNCERTAIN` leaf health triage across `ml/model.py`, `backend`, `leafguard_sdk`, and React UI; frontend `tsc -b && vite build` passed in `2.71s`, release ZIPs packaged).
 - **Task 1 (`BLK-001` Colab T4 GPU):** **RESOLVED** — Connected to Google Colab Tesla T4 GPU (`3d45dab84ee5`, `14.56 GiB` VRAM, PyTorch `2.14.1+cu130`, TensorFlow `2.21.0`, `12.67 GiB` RAM, `112.54 GiB` free disk).
 - **Task 2 & 3 (Colab T4 Dataset Prep & Candidate Benchmarking — In Progress, Phase 3 kept `BLOCKED` until final OOD curation, field calibration, training & artifact selection complete):**
   - Executed `ml.prepare_data` on Colab (`14,724` clean samples: `train=10,393`, `val=1,686`, `cal=1,215`, `test_controlled=1,208`, `test_field=220`, `cal_ood=1`, `test_ood=1`). Confirmed `cal` has 0 `plantdoc_train` samples and `cal_ood`/`test_ood` have only 1 sample each.

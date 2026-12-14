@@ -104,6 +104,8 @@ class LeafGuardClient:
             ood_distance=raw.get("ood_distance"),
             localization=None,
             advisory=advisory,
+            health_status=raw.get("health_status"),
+            health_score=raw.get("health_score"),
         )
 
     def predict_frame(self, rgb_ndarray: np.ndarray, include_advisory: bool = True) -> PredictionOutput:
