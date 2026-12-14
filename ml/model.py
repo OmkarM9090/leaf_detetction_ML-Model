@@ -227,7 +227,11 @@ def load_inference_bundle(
             f"!= labels.json count={len(labels['disease_classes'])}."
         )
 
-    w_path = weights_path or (ARTIFACTS_DIR / "leafguard_mv3small.pt")
+    m_path = manifest_path or (ARTIFACTS_DIR / "manifest.json")
+    default_filename = "leafguard_mv3small.pt"
+    if weights_path is None and m_path.exists():
+        default_filename = load_json(m_path).get("artifact_filename", default_filename)
+    w_path = weights_path or (ARTIFACTS_DIR / default_filename)
     if not w_path.exists():
         raise FileNotFoundError(f"Model artifact not found: {w_path}")
 

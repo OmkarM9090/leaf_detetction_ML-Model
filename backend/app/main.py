@@ -26,6 +26,7 @@ from pydantic import BaseModel
 from leafguard_sdk.framesource import VideoFileFrameSource, check_frame_quality
 from leafguard_sdk.knowledge import KnowledgeEngine
 
+from ml.detector import detect_leaf_boxes, load_leaf_detector
 from ml.model import (
     ARTIFACTS_DIR,
     ROOT_DIR,
@@ -68,13 +69,14 @@ class PredictionResponse(BaseModel):
     quality_warnings: list[str]
     model_version: str
     inference_ms: float
-    localization: None = None
+    localization: list[dict[str, Any]] | None = None
     advisory: dict[str, Any] | None = None
 
 
 class AppState:
     def __init__(self) -> None:
         self.bundle: InferenceBundle | None = None
+        self.detector: Any | None = None
         self.knowledge: KnowledgeEngine = KnowledgeEngine()
         self.load_error: str | None = None
         self.device: str = DEFAULT_DEVICE
@@ -92,19 +94,29 @@ def _warmup_bundle(bundle: InferenceBundle, device: str) -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     weights_env = os.getenv("LEAFGUARD_WEIGHTS_PATH")
-    weights_path = Path(weights_env) if weights_env else (ARTIFACTS_DIR / "leafguard_mv3small.pt")
+    manifest_file = ARTIFACTS_DIR / "manifest.json"
+    default_name = "leafguard_mv3small.pt"
+    if not weights_env and manifest_file.exists():
+        try:
+            default_name = json.loads(manifest_file.read_text(encoding="utf-8")).get("artifact_filename", default_name)
+        except Exception:
+            pass
+    weights_path = Path(weights_env) if weights_env else (ARTIFACTS_DIR / default_name)
     try:
         bundle = load_inference_bundle(weights_path=weights_path, device=state.device)
         _warmup_bundle(bundle, state.device)
         state.bundle = bundle
+        state.detector = load_leaf_detector(device=state.device)
         state.load_error = None
-        logger.info("model_loaded version=%s sha256=%s", bundle.config["model_version"], bundle.artifact_sha256[:12])
+        logger.info("model_loaded version=%s sha256=%s det=%s", bundle.config["model_version"], bundle.artifact_sha256[:12], state.detector is not None)
     except Exception as exc:
         state.bundle = None
+        state.detector = None
         state.load_error = f"{type(exc).__name__}: {exc}"
         logger.error("model_load_failed error=%s", state.load_error)
     yield
     state.bundle = None
+    state.detector = None
 
 
 app = FastAPI(
@@ -220,7 +232,7 @@ def model_info() -> dict[str, Any]:
         "backbone": cfg["backbone"],
         "weights_source": cfg["weights"],
         "model_ready": state.bundle is not None,
-        "localization_supported": False,
+        "localization_supported": state.detector is not None,
         "classification_mode": "whole_image_single_dominant_leaf",
         "supported_classes": labels["disease_classes"],
         "preprocessing": cfg["preprocessing"],
@@ -311,6 +323,11 @@ async def predict(request: Request, image: UploadFile = File(...)) -> JSONRespon
 
     async with state.semaphore:
         result = predict_pil_image(state.bundle, rgb, state.device)
+        loc_boxes = (
+            detect_leaf_boxes(state.detector, rgb, device=state.device)
+            if state.detector is not None and result.get("is_leaf") is not False
+            else None
+        )
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     advisory_dict: dict[str, Any] | None = None
@@ -342,6 +359,7 @@ async def predict(request: Request, image: UploadFile = File(...)) -> JSONRespon
         quality_warnings=quality_warnings,
         model_version=state.bundle.config["model_version"],
         inference_ms=elapsed_ms,
+        localization=loc_boxes,
         advisory=advisory_dict,
     )
     return JSONResponse(status_code=200, content=resp.model_dump())
