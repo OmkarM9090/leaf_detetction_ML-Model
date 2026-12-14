@@ -37,7 +37,7 @@ foreach ($f in @("model_config.json", "labels.json", "thresholds.json", "knowled
 
 $RepDst = Join-Path $Stage "reports"
 New-Item -ItemType Directory -Path $RepDst | Out-Null
-foreach ($f in @("evaluation_report.json", "detector_report.json", "onnx_benchmark_report.json", "pkl_parity_report.json")) {
+foreach ($f in @("evaluation_report.json", "evaluation_report.md", "detector_report.json", "onnx_benchmark_report.json", "pkl_parity_report.json")) {
     $src = Join-Path $Root "reports\$f"
     if (Test-Path $src) { Copy-Item -Force $src $RepDst }
 }
@@ -51,6 +51,10 @@ foreach ($f in @(
     "HARDWARE_ACCEPTANCE_CHECKLIST.md",
     "CLIENT_INTEGRATION_REQUIREMENTS.md",
     "DATASET_PROVENANCE.md",
+    "SECURITY_AUDIT.md",
+    "TROUBLESHOOTING.md",
+    "THIRD_PARTY_NOTICES.md",
+    "FINAL_QA_REPORT.md",
     "ROLLBACK.md"
 )) {
     $src = Join-Path $Root "docs\$f"

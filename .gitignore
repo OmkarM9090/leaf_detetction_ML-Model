@@ -28,6 +28,7 @@ notebooks/.ipynb_checkpoints/
 # Logs & Temp
 logs/
 *.log
+~$*.docx
 .DS_Store
 Thumbs.db
 

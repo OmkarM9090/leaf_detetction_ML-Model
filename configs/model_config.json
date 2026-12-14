@@ -2,7 +2,7 @@
   "model_version": "leafguard-effb0-v3.0.0",
   "backbone": "efficientnet_b0",
   "weights": "EfficientNet_B0_Weights.DEFAULT",
-  "feature_dim": 576,
+  "feature_dim": 1280,
   "hidden_dim": 128,
   "dropout": 0.2,
   "num_disease_classes": 38,
