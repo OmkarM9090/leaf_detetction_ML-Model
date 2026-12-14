@@ -1,8 +1,9 @@
-"""Generate LeafGuard_Pluto_Integration_Guide.docx and LeafGuard_Student_Lab_Manual.docx."""
+"""Generate rich, beginner-friendly LeafGuard_Pluto_Integration_Guide.docx and LeafGuard_Student_Lab_Manual.docx with visual diagrams."""
 
 from __future__ import annotations
 
 from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
 from docx import Document
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
@@ -10,12 +11,109 @@ from docx.shared import Inches, Pt, RGBColor
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
+DIAG_DIR = ROOT / "dist_diagrams"
+
+
+def _load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    candidates = (
+        ["C:/Windows/Fonts/segoeuib.ttf", "C:/Windows/Fonts/arialbd.ttf"]
+        if bold
+        else ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"]
+    )
+    for fp in candidates:
+        if Path(fp).exists():
+            return ImageFont.truetype(fp, size=size)
+    return ImageFont.load_default()
+
+
+def _draw_box(
+    draw: ImageDraw.ImageDraw,
+    xy: tuple[int, int, int, int],
+    title: str,
+    subtitle: str,
+    fill: tuple[int, int, int],
+    border: tuple[int, int, int],
+    title_color: tuple[int, int, int] = (20, 35, 25),
+) -> None:
+    x1, y1, x2, y2 = xy
+    draw.rounded_rectangle([x1, y1, x2, y2], radius=16, fill=fill, outline=border, width=3)
+    f_title = _load_font(22, bold=True)
+    f_sub = _load_font(17, bold=False)
+    cx = (x1 + x2) // 2
+    draw.text((cx, y1 + 26), title, font=f_title, fill=title_color, anchor="mm")
+    draw.multiline_text((cx, y1 + 78), subtitle, font=f_sub, fill=(55, 65, 60), anchor="mm", align="center", spacing=5)
+
+
+def _draw_arrow(draw: ImageDraw.ImageDraw, x1: int, y1: int, x2: int, y2: int, color: tuple[int, int, int] = (27, 77, 46)) -> None:
+    draw.line([(x1, y1), (x2, y2)], fill=color, width=4)
+    if abs(x2 - x1) >= abs(y2 - y1):
+        dir_x = 1 if x2 > x1 else -1
+        draw.polygon([(x2, y2), (x2 - 14 * dir_x, y2 - 8), (x2 - 14 * dir_x, y2 + 8)], fill=color)
+    else:
+        dir_y = 1 if y2 > y1 else -1
+        draw.polygon([(x2, y2), (x2 - 8, y2 - 14 * dir_y), (x2 + 8, y2 - 14 * dir_y)], fill=color)
+
+
+def generate_diagrams() -> tuple[Path, Path]:
+    DIAG_DIR.mkdir(parents=True, exist_ok=True)
+
+    # Diagram 1: GitHub to Live Pluto Drone Workflow
+    im1 = Image.new("RGB", (1500, 420), (252, 253, 252))
+    d1 = ImageDraw.Draw(im1)
+    d1.text((750, 34), "From GitHub Download to Live Pluto Drone Classroom Demo", font=_load_font(26, bold=True), fill=(27, 77, 46), anchor="mm")
+    boxes1 = [
+        ((30, 90, 340, 240), "1. Get Code (GitHub)", "Clone repo or extract\nclient delivery ZIP", (236, 245, 239), (27, 77, 46)),
+        ((395, 90, 715, 240), "2. Install Tools", "Python 3.12+ & FFmpeg\npip install -r reqs + plutocam", (236, 245, 239), (27, 77, 46)),
+        ((770, 90, 1090, 240), "3. Offline Smoke Test", "Run image_demo.py &\nwebcam_demo.py first", (240, 246, 255), (45, 95, 165)),
+        ((1145, 90, 1470, 240), "4. Connect Pluto Wi-Fi", "Power drone (props off)\nJoin Pluto camera Wi-Fi", (255, 247, 235), (175, 105, 20)),
+    ]
+    for coords, t, s, fl, br in boxes1:
+        _draw_box(d1, coords, t, s, fl, br)
+    _draw_arrow(d1, 340, 165, 395, 165)
+    _draw_arrow(d1, 715, 165, 770, 165)
+    _draw_arrow(d1, 1090, 165, 1145, 165)
+    _draw_box(
+        d1,
+        (260, 285, 1240, 395),
+        "5. Run Classroom Live Demo: python examples/pluto_demo.py --width 1280 --height 720 --detect",
+        "Shows live camera video + Leaf/Non-Leaf + Healthy/Unhealthy + Disease Name + Confidence + [C] Capture / [Q] Quit",
+        (232, 245, 236),
+        (27, 77, 46),
+    )
+    _draw_arrow(d1, 1307, 240, 1240, 330)
+    p1 = DIAG_DIR / "github_to_pluto_flow.png"
+    im1.save(p1)
+
+    # Diagram 2: LeafGuard AI Decision Pipeline
+    im2 = Image.new("RGB", (1500, 440), (252, 253, 252))
+    d2 = ImageDraw.Draw(im2)
+    d2.text((750, 34), "How LeafGuard AI Thinks (Camera Frame to Safe Diagnosis)", font=_load_font(26, bold=True), fill=(27, 77, 46), anchor="mm")
+    _draw_box(d2, (30, 95, 330, 245), "Camera Frame", "Pluto / Webcam / Photo\nBGR24 -> RGB 224x224", (240, 246, 255), (45, 95, 165))
+    _draw_box(d2, (385, 95, 715, 245), "Optional Detector", "SSDLite320-MobileNetV3\nFinds leaf boxes (AP50 88%)", (243, 243, 248), (95, 95, 125))
+    _draw_box(d2, (770, 95, 1110, 245), "1. Leaf Gate", "EfficientNet-B0 Head 1\nRejects phones, hands, soil", (236, 245, 239), (27, 77, 46))
+    _draw_box(d2, (1165, 95, 1470, 245), "2. Health Triage", "HEALTHY vs UNHEALTHY\n93.1% field triage accuracy", (236, 245, 239), (27, 77, 46))
+    _draw_arrow(d2, 330, 170, 385, 170)
+    _draw_arrow(d2, 715, 170, 770, 170)
+    _draw_arrow(d2, 1110, 170, 1165, 170)
+    _draw_box(
+        d2,
+        (200, 290, 1300, 410),
+        "3. 38-Class Disease Screening + Out-of-Distribution (OOD) Safety Gate",
+        "Temperature Scaling (T=1.0304) + Margin (>=0.075) + Prototype Distance (<=0.41)\n"
+        "Confident match -> Crop + Disease + ICAR Guidance  |  Unknown/Ambiguous -> UNSUPPORTED / UNCERTAIN (never guesses)",
+        (255, 247, 235),
+        (175, 105, 20),
+    )
+    _draw_arrow(d2, 1317, 245, 1250, 290)
+    p2 = DIAG_DIR / "leafguard_ai_pipeline.png"
+    im2.save(p2)
+    return p1, p2
 
 
 def _add_page_number_footer(doc: Document, footer_text: str) -> None:
     sec = doc.sections[0]
     p = sec.footer.paragraphs[0]
-    p.alignment = 2  # right
+    p.alignment = 2
     r1 = p.add_run(f"{footer_text}  |  Page ")
     r1.font.size = Pt(9)
     r1.font.color.rgb = RGBColor(100, 110, 105)
@@ -25,9 +123,16 @@ def _add_page_number_footer(doc: Document, footer_text: str) -> None:
 
 
 def _style_doc(doc: Document) -> None:
+    for sec in doc.sections:
+        sec.top_margin = Inches(0.8)
+        sec.bottom_margin = Inches(0.8)
+        sec.left_margin = Inches(0.85)
+        sec.right_margin = Inches(0.85)
     normal = doc.styles["Normal"]
     normal.font.name = "Calibri"
     normal.font.size = Pt(11)
+    normal.paragraph_format.space_after = Pt(6)
+    normal.paragraph_format.line_spacing = 1.15
     for lvl, sz in [("Heading 1", 16), ("Heading 2", 13), ("Heading 3", 11.5)]:
         st = doc.styles[lvl]
         st.font.name = "Calibri"
@@ -36,14 +141,29 @@ def _style_doc(doc: Document) -> None:
         st.font.color.rgb = RGBColor(27, 77, 46)
 
 
+def _add_callout(doc: Document, title: str, body: str, bg_hex: str = "EEF5F0") -> None:
+    tbl = doc.add_table(rows=1, cols=1)
+    cell = tbl.cell(0, 0)
+    cell._tc.get_or_add_tcPr().append(parse_xml(f'<w:shd {nsdecls("w")} w:fill="{bg_hex}"/>'))
+    p = cell.paragraphs[0]
+    p.paragraph_format.space_before = Pt(6)
+    p.paragraph_format.space_after = Pt(6)
+    r_t = p.add_run(f"{title}\n")
+    r_t.bold = True
+    r_t.font.size = Pt(11)
+    r_t.font.color.rgb = RGBColor(27, 77, 46)
+    r_b = p.add_run(body.strip())
+    r_b.font.size = Pt(10.5)
+    doc.add_paragraph("")
+
+
 def _add_code_block(doc: Document, code: str) -> None:
     tbl = doc.add_table(rows=1, cols=1)
     cell = tbl.cell(0, 0)
-    shading = parse_xml(f'<w:shd {nsdecls("w")} w:fill="F3F5F4"/>')
-    cell._tc.get_or_add_tcPr().append(shading)
+    cell._tc.get_or_add_tcPr().append(parse_xml(f'<w:shd {nsdecls("w")} w:fill="F3F5F4"/>'))
     p = cell.paragraphs[0]
-    p.paragraph_format.space_before = Pt(4)
-    p.paragraph_format.space_after = Pt(4)
+    p.paragraph_format.space_before = Pt(5)
+    p.paragraph_format.space_after = Pt(5)
     run = p.add_run(code.strip())
     run.font.name = "Consolas"
     run.font.size = Pt(9.5)
@@ -67,7 +187,7 @@ def _add_table(doc: Document, headers: list[str], rows: list[list[str]]) -> None
     doc.add_paragraph("")
 
 
-def build_integration_guide() -> Path:
+def build_integration_guide(diag_flow: Path, diag_pipe: Path) -> Path:
     doc = Document()
     _style_doc(doc)
     _add_page_number_footer(doc, "LeafGuard AI — Pluto Camera Integration Guide")
@@ -75,107 +195,140 @@ def build_integration_guide() -> Path:
     t = doc.add_heading("LeafGuard AI — Official Drona Aviation Pluto Camera Integration Guide", 0)
     t.runs[0].font.color.rgb = RGBColor(27, 77, 46)
     doc.add_paragraph(
-        "Developer: Omkar Mahadik | Repository: OmkarM9090/leaf_detetction_ML-Model (branch: production-upgrade)\n"
-        "Upstream Reference: DronaAviation/PROJECTS_WITH_PYTHON (commit 5461bb36691d5abf6a5239e990c5cf8ca60d4e33) & plutocam 0.5.0\n"
-        "Hardware Verification Status: HARDWARE_VERIFICATION_PENDING (verified via simulated streams & recorded video; awaiting live drone hardware)"
+        "Developer & Integrator: Omkar Mahadik | GitHub: https://github.com/OmkarM9090/leaf_detetction_ML-Model\n"
+        "Client Target: Drona Aviation Pluto X & Pluto 1.2 Classroom Drone Camera Demonstration\n"
+        "Official Camera Reference: DronaAviation/PROJECTS_WITH_PYTHON (commit 5461bb36) & plutocam 0.5.0 (Apache-2.0)\n"
+        "Hardware Status: HARDWARE_VERIFICATION_PENDING (software & simulated streams verified; awaiting live Pluto hardware)"
     )
 
-    doc.add_heading("1. Executive Overview", level=1)
-    doc.add_paragraph(
-        "LeafGuard AI is a standalone agricultural computer-vision package and classroom demonstration suite designed "
-        "to integrate with Drona Aviation Pluto X and Pluto 1.2 Wi-Fi cameras. It runs completely offline in Python "
-        "without FastAPI, React, or cloud GPUs, providing leaf verification, Healthy/Unhealthy triage, 38-class "
-        "crop-disease screening, and optional SSDLite320 leaf bounding-box localization."
-    )
-
-    doc.add_heading("2. Client Requirements & Safety Boundary", level=1)
-    for b in [
-        "Standalone Python execution for college classroom demonstrations (no web server mandatory).",
-        "Compatible with official `plutocam stream start --out-file - | ffmpeg` raw BGR24 pipeline.",
-        "Zero drone flight-control, arm/disarm, navigation, or spraying logic.",
-        "Explicit uncertainty & OOD rejection instead of forcing unsupported disease names.",
-    ]:
-        doc.add_paragraph(b, style="List Bullet")
-
-    doc.add_heading("3. Architecture & Streaming Workflow", level=1)
-    _add_code_block(
+    _add_callout(
         doc,
-        "[Pluto Camera Wi-Fi] -> plutocam stream start --out-file -\n"
-        "   -> ffmpeg -i - -vf scale=W:H -f rawvideo -pix_fmt bgr24 -\n"
-        "   -> PlutoCamFrameSource (exact W*H*3 reads, stderr drain, latest-frame deque)\n"
-        "   -> LeafGuardClient (Optional SSDLite320 boxes + EfficientNet-B0 dual-head + ICAR/APEDA KB)\n"
-        "   -> OpenCV Classroom HUD (examples/pluto_demo.py)",
+        "Quick Start (5-Minute Setup Summary)",
+        "1. Install Python 3.12+ and FFmpeg (ensure `ffmpeg -version` works in terminal).\n"
+        "2. Download project from GitHub or extract `leafguard-pluto-client-delivery.zip`.\n"
+        "3. Run: python -m venv .venv && .\\.venv\\Scripts\\Activate.ps1 && pip install -r requirements-client.txt && pip install plutocam\n"
+        "4. Test offline photo first: python examples/image_demo.py --image examples/sample_inputs/sample_leaf_synthetic.png --detect\n"
+        "5. Connect laptop Wi-Fi to Pluto drone (props disarmed on table) and run: python examples/pluto_demo.py --width 1280 --height 720 --detect",
     )
 
-    doc.add_heading("4. Hardware & Software Prerequisites", level=1)
+    doc.add_heading("1. Executive Overview & Non-Technical Summary", level=1)
+    doc.add_paragraph(
+        "LeafGuard AI helps students and engineers inspect plant leaves using a laptop webcam, saved photos/videos, or a Drona Aviation Pluto drone camera. "
+        "Instead of needing internet access or a web server, everything runs offline on a regular laptop in Python. "
+        "When the camera sees an object, LeafGuard AI answers three practical questions step by step:\n"
+        "1) Is this actually a plant leaf, or a non-leaf object (like a phone, hand, or table)?\n"
+        "2) If it is a leaf, does it look Healthy or Unhealthy/Stressed?\n"
+        "3) If it matches one of 38 known crop-disease profiles across 14 crops, what is the likely crop, disease, and ICAR/APEDA prevention guidance?"
+    )
+
+    doc.add_heading("2. Architecture & Data-Flow Diagrams", level=1)
+    doc.add_picture(str(diag_flow), width=Inches(6.6))
+    doc.add_paragraph("Figure 1: End-to-end setup workflow from GitHub/ZIP download to live Pluto drone classroom demonstration.")
+    doc.add_picture(str(diag_pipe), width=Inches(6.6))
+    doc.add_paragraph("Figure 2: Internal AI decision pipeline with Leaf Gate, Healthy/Unhealthy triage, and Out-of-Distribution safety check.")
+
+    doc.add_heading("3. Datasets Used, Cleaning & Licenses", level=1)
+    doc.add_paragraph(
+        "To ensure real-world reliability (not just lab photos), LeafGuard v3.0.0 combines controlled studio images, real outdoor field images, unseen-crop Rice leaves, and non-leaf negatives. "
+        "Every image passes corruption checks, exact SHA-256 deduplication, perceptual dHash near-duplicate clustering (Union-Find), and group-based splitting so no similar photo leaks across training and testing."
+    )
     _add_table(
         doc,
-        ["Component", "Requirement", "Notes"],
+        ["Dataset", "Role in LeafGuard v3.0.0", "Sample Counts", "License / Commercial Rights"],
         [
-            ["OS", "Windows 10/11 (primary) or Ubuntu Linux", "Tested on Windows; ONNX benchmarked on Linux x86_64"],
-            ["Python", "Python 3.12 (recommended) or 3.13–3.15", "PyTorch .pt/.pkl works on 3.12–3.15; ONNXRuntime best on 3.12"],
-            ["FFmpeg", "FFmpeg binary on System PATH", "Verify with `ffmpeg -version`"],
-            ["Camera CLI", "plutocam >= 0.5.0 (Apache-2.0)", "Install via `pip install plutocam`"],
-            ["Drone", "Pluto X / Pluto 1.2 Wi-Fi Camera", "720p/1080p, ~18 FPS live stream, >=3.4V supply"],
+            ["PlantVillage (Color)", "38 supported crop-condition classes (studio)", "7,826 train / 1,124 val / 1,119 cal / 1,113 test", "CC0 / Public Domain"],
+            ["PlantDoc (Classification)", "Real-world cluttered field leaves", "1,609 train / 344 val / 348 cal / 220 test_field", "CC BY 4.0 (permissive w/ attribution)"],
+            ["PlantDoc-Object-Detection", "1-class leaf bounding boxes (SSDLite320)", "2,342 train imgs (8,469 boxes) / 236 test (452 boxes)", "CC BY 4.0 (permissive w/ attribution)"],
+            ["AgML Rice Leaf Disease 2", "Unseen-crop OOD validation & test", "81 cal_ood / 81 test_ood (162 total)", "CC BY 4.0 (permissive w/ attribution)"],
+            ["COCO val2017 Negatives", "Non-leaf objects (phones, people, soil, tools)", "731 train / 97 val / 96 cal / 95 test", "Annotations CC BY 4.0 (weights only)"],
         ],
     )
 
-    doc.add_heading("5. Dependency Installation", level=1)
+    doc.add_heading("4. Model Architectures, Algorithms & Candidate Benchmark", level=1)
+    doc.add_paragraph(
+        "• Classifier Algorithm (EfficientNet-B0 Dual-Head, BSD-3-Clause): Uses pretrained ImageNet features (1,280 dimensions) with two specialized heads: "
+        "(1) Binary Leaf Verification Head (BCE loss) and (2) 38-Class Disease Classification Head (class-weighted Cross-Entropy loss). "
+        "Trained remotely on Google Colab Tesla T4 GPU with 3.5x PlantDoc field oversampling, mixed precision (AMP), cosine learning-rate scheduling, and early stopping.\n"
+        "• Calibration & OOD Algorithm: Post-training calibration on mixed studio+field data fits Temperature Scaling (T=1.0304), Confidence Threshold (0.50), Top-2 Margin Threshold (0.075), "
+        "Cosine Prototype Distance Gate (max_ood_distance=0.41 across 38 L2-normalized class prototypes), and 2-level Health Triage Threshold (0.65).\n"
+        "• Optional Leaf Localization Algorithm (SSDLite320-MobileNetV3-Large, BSD-3-Clause): Single-shot object detector fine-tuned for 1 class ('leaf') to draw real bounding boxes when `--detect` is passed."
+    )
+    _add_table(
+        doc,
+        ["Candidate Model Evaluated", "Field Sel Macro F1", "Field End-to-End Acc", "Model Size", "Selection Outcome"],
+        [
+            ["EfficientNet-B0 (v3.0.0 — Selected)", "64.89% (76.04% sel acc)", "33.18% (93.10% health triage)", "17.01 MB PT / 16.55 MB ONNX", "PROMOTED (best real-world field + OOD)"],
+            ["MobileNetV3-Small (v2.0.0 Baseline)", "52.20%", "28.83%", "4.61 MB PT", "Preserved as rollback baseline"],
+            ["MobileNetV3-Large (Field-FT)", "56.83%", "N/A (28.96% cov)", "13.10 MB", "Not selected (lower field F1)"],
+            ["Plantulus-Doctor (TFLite MIT)", "38.42% (31/38 overlap)", "37.77% raw acc", "11.90 MB", "Not selected (drops sharply on field)"],
+            ["Plant-Disease-DINOv2-Small", "30.06%", "38.91%", "88.40 MB", "Not selected (overfits lab backgrounds)"],
+        ],
+    )
+
+    doc.add_heading("5. Actual Measured Evaluation Results (v3.0.0)", level=1)
+    _add_table(
+        doc,
+        ["Evaluation Dataset", "Leaf Recall / Non-Leaf Spec", "Disease Macro F1 / Acc", "Health Triage / OOD / mAP"],
+        [
+            ["Controlled Holdout (n=1,208)", "Leaf 100.00% | Non-leaf 98.95% | Hard-neg 100%", "Sel Macro F1 94.49% | Sel Acc 94.65% (cov 94.07%)", "Health triage 99.18% (cov 98.29%) | ECE 0.0406"],
+            ["Field Holdout PlantDoc (n=220)", "Leaf Recall 99.09%", "Sel Macro F1 64.89% | Sel Acc 76.04% (cov 43.64%)", "Health triage 93.10% (cov 92.27%)"],
+            ["Unseen Rice OOD (n=81)", "Leaf Recall 91.36%", "OOD False Disease Accept: 4.94%", "OOD Rejection Rate: 95.06%"],
+            ["Leaf Box Detector (n=236 / 452)", "AP@0.5: 87.95%", "Precision@0.35: 80.22%", "Recall@0.35: 82.52%"],
+        ],
+    )
+
+    doc.add_heading("6. Supported 14 Crops (38 Classes) & Formats (.pt, .onnx, .pkl)", level=1)
+    doc.add_paragraph(
+        "Supported Crops: Apple (4), Blueberry (1), Cherry (2), Corn/Maize (4), Grape (4), Orange (1), Peach (2), Bell Pepper (2), Potato (3), Raspberry (1), Soybean (1), Squash (1), Strawberry (2), Tomato (10).\n"
+        "• .pt (leafguard_effb0.pt, 17.01 MB): Default PyTorch weights_only=True format — safest and works on Python 3.12–3.15.\n"
+        "• .onnx (leafguard_effb0.onnx, 16.55 MB): Fastest CPU format (23.10 ms p50, 2.2x speedup on Linux/Python 3.12; max_abs_diff <= 6.20e-06).\n"
+        "• .pkl (leafguard_effb0_state.pkl, 16.93 MB): Safe pure-NumPy-dictionary pickle (0.0 parity diff vs .pt). Never load untrusted .pkl files; requires explicit allow_trusted_pkl=True."
+    )
+
+    doc.add_heading("7. Step-by-Step: From GitHub to Live Pluto Drone Demo", level=1)
     _add_code_block(
         doc,
+        "# Step 1: Clone from GitHub (or extract leafguard-pluto-client-delivery.zip)\n"
+        "git clone https://github.com/OmkarM9090/leaf_detetction_ML-Model.git\n"
+        "cd leaf_detetction_ML-Model\n\n"
+        "# Step 2: Install FFmpeg (Windows) and verify PATH\n"
+        "winget install Gyan.FFmpeg\n"
+        "ffmpeg -version\n\n"
+        "# Step 3: Create virtual environment & install runtime packages\n"
         "python -m venv .venv\n"
         ".\\.venv\\Scripts\\Activate.ps1\n"
         "pip install -r requirements-client.txt\n"
-        "pip install plutocam",
+        "pip install plutocam\n\n"
+        "# Step 4: Verify offline image demo BEFORE connecting drone\n"
+        "python examples/image_demo.py --image examples/sample_inputs/sample_leaf_synthetic.png --detect\n\n"
+        "# Step 5: Connect PC Wi-Fi to Pluto drone camera (props disarmed on table) & test official stream\n"
+        "plutocam stream start --out-file - | ffplay -i -fflags nobuffer -flags low_delay -probesize 32 -sync ext -\n\n"
+        "# Step 6: Run LeafGuard AI Live Pluto Demo (Q/ESC = Quit, C = Save Capture)\n"
+        "python examples/pluto_demo.py --width 1280 --height 720 --interval 0.5 --detect",
     )
 
-    doc.add_heading("6. Model Architecture & Supported Formats", level=1)
-    _add_table(
-        doc,
-        ["Artifact", "Format", "Size", "Usage & Parity"],
-        [
-            ["artifacts/leafguard_effb0.pt", "PyTorch weights_only", "17.01 MB", "Default Python SDK runtime (SHA-256 verified)"],
-            ["artifacts/leafguard_effb0.onnx", "ONNX opset 18", "16.55 MB", "Fastest CPU runtime (23.10 ms p50, 2.2x speedup)"],
-            ["artifacts/leafguard_effb0_state.pkl", "Pure NumPy-dict .pkl", "16.93 MB", "Client .pkl compatibility (0.0 parity diff, opt-in)"],
-            ["artifacts/leafguard_ssdlite_leaf.pt", "PyTorch weights_only", "8.69 MB", "Optional 1-class leaf detector (AP@0.5 = 87.95%)"],
-            ["artifacts/leafguard_mv3small.pt", "PyTorch weights_only", "4.61 MB", "Preserved v2 rollback baseline"],
-        ],
-    )
-
-    doc.add_heading("7. Python SDK & Camera Integration Code", level=1)
+    doc.add_heading("8. Python SDK Integration & Performance on Laptop CPU", level=1)
     _add_code_block(
         doc,
         "from leafguard_sdk import LeafGuardClient, PlutoCamFrameSource\n\n"
-        "client = LeafGuardClient(enable_detector=True)\n"
+        "client = LeafGuardClient(enable_detector=True)  # Loads models once (~578 ms, ~668 MB RAM)\n"
         "with PlutoCamFrameSource(width=1280, height=720, sample_fps=8.0) as cam:\n"
         "    for pkt in cam.frames():\n"
         "        pred = client.predict_image(pkt.rgb_image)\n"
-        "        print(pkt.frame_id, pred.status, pred.health_status, pred.canonical_label)",
+        "        print(pred.status, pred.health_status, pred.crop, pred.disease, pred.inference_ms)",
     )
-
-    doc.add_heading("8. Actual Measured Evaluation Results (v3.0.0)", level=1)
-    _add_table(
-        doc,
-        ["Holdout Split", "Key Measured Metrics"],
-        [
-            ["test_controlled (n=1,208)", "Leaf recall 100.00%, Non-leaf spec 98.95%, Sel Macro F1 94.49%, Health triage 99.18%"],
-            ["test_field (PlantDoc, n=220)", "Leaf recall 99.09%, Sel Macro F1 64.89% (vs 52.20% v2), Health triage 93.10% (cov 92.27%)"],
-            ["test_ood (AgML Rice, n=81)", "Leaf recall 91.36%, OOD rejection 95.06% (false accept 4.94%)"],
-            ["PlantDoc Detection (n=236 / 452 boxes)", "SSDLite320 AP@0.5 = 87.95%, Precision@0.35 = 80.22%, Recall@0.35 = 82.52%"],
-        ],
-    )
-
-    doc.add_heading("9. Security, Resource Management & Troubleshooting", level=1)
     doc.add_paragraph(
-        "• Never load untrusted .pkl files; LeafGuardClient refuses .pkl unless allow_trusted_pkl=True is passed.\n"
-        "• PlutoCamFrameSource uses shell=False, drains stderr to prevent pipe deadlocks, drops stale frames via maxlen=1 deque, and terminates child processes on exit.\n"
-        "• Troubleshooting: If `ffmpeg` is missing, verify PATH; if Pluto Wi-Fi drops, confirm battery >=3.4V and run `plutocam stream start --out-file - | ffplay ...` first."
+        "Measured Windows CPU Performance (HP Victus, 8 GB RAM, Python 3.15.0): "
+        "Classifier-only warmed p50 = 28.32 ms (p95 = 30.14 ms, 35.3 FPS max); "
+        "Detector + Classifier warmed p50 = 56.92 ms (p95 = 67.12 ms, 16.0 FPS max); Peak RSS = 705.6 MB."
     )
 
-    doc.add_heading("10. Hardware Acceptance & Limitations", level=1)
+    doc.add_heading("9. Security, Troubleshooting, Limitations & Acceptance", level=1)
     doc.add_paragraph(
-        "Physical hardware status is HARDWARE_VERIFICATION_PENDING. Execute docs/HARDWARE_ACCEPTANCE_CHECKLIST.md on a stationary, disarmed drone before any flight demo. "
-        "Model covers 38 classes across 14 crops; unseen species are marked UNSUPPORTED/UNCERTAIN. Visual screening only — not a laboratory diagnosis."
+        "• Reliability & Security: `shell=False` subprocess execution, background stderr draining (prevents pipe deadlocks), bounded `maxlen=1` latest-frame queue, SHA-256 manifest verification, and zero flight-control commands.\n"
+        "• Limitations: Visual screening only (not a lab diagnosis); covers 38 classes across 14 crops; featureless solid green squares can score high on Leaf Gate though OOD still flags them UNSUPPORTED.\n"
+        "• Hardware Acceptance & Rollback: Complete `docs/HARDWARE_ACCEPTANCE_CHECKLIST.md` on a stationary disarmed drone. See `docs/ROLLBACK.md` to revert to v2.0.0 (`leafguard_mv3small.pt`) if ever needed.\n"
+        "• References: DronaAviation/PROJECTS_WITH_PYTHON, PyPI plutocam 0.5.0, PlantVillage, PlantDoc, AgML Rice, ICAR KVK & APEDA IPM."
     )
 
     out = DOCS / "LeafGuard_Pluto_Integration_Guide.docx"
@@ -183,7 +336,7 @@ def build_integration_guide() -> Path:
     return out
 
 
-def build_student_manual() -> Path:
+def build_student_manual(diag_flow: Path, diag_pipe: Path) -> Path:
     doc = Document()
     _style_doc(doc)
     _add_page_number_footer(doc, "LeafGuard AI — Student Lab Manual")
@@ -191,94 +344,118 @@ def build_student_manual() -> Path:
     t = doc.add_heading("LeafGuard AI — Drone Computer Vision Student Lab Manual", 0)
     t.runs[0].font.color.rgb = RGBColor(27, 77, 46)
     doc.add_paragraph(
-        "Author / Developer Attribution: Omkar Mahadik\n"
-        "Platform: Drona Aviation Pluto Drone Camera + LeafGuard AI Python SDK\n"
-        "Hardware Note: Classroom drone steps require a physical Pluto X / Pluto 1.2 camera (HARDWARE_VERIFICATION_PENDING); "
-        "all exercises can also be practiced using sample images, webcam, or recorded MP4 video."
+        "Author: Omkar Mahadik | Platform: Drona Aviation Pluto Drone Camera + LeafGuard AI\n"
+        "Audience: College Students & Beginners (No Prior AI Experience Required)\n"
+        "Note: Physical Pluto drone testing is marked HARDWARE_VERIFICATION_PENDING; you can run all labs with sample photos, webcam, or recorded video too!"
     )
 
-    doc.add_heading("1. Learning Objectives", level=1)
-    for obj in [
-        "Understand how a drone camera stream is decoded into Python NumPy image arrays.",
-        "Explain RGB vs BGR color spaces, resizing, and normalization in computer vision.",
-        "Distinguish leaf detection (is this a leaf?), Healthy/Unhealthy triage, and disease classification.",
-        "Interpret Accuracy, Precision, Recall, F1-score, and Uncertain/OOD rejections.",
-        "Run live plant health screening safely in Python without web servers or cloud GPUs.",
-    ]:
-        doc.add_paragraph(obj, style="List Bullet")
-
-    doc.add_heading("2. Introduction to AI, ML & Computer Vision", level=1)
-    doc.add_paragraph(
-        "Artificial Intelligence enables computers to interpret visual scenes. In Computer Vision, a digital image "
-        "is stored as a 3D grid of numbers (Height x Width x 3 color channels). OpenCV reads video frames in BGR "
-        "(Blue-Green-Red) order, while PyTorch vision models expect RGB (Red-Green-Blue) order."
+    _add_callout(
+        doc,
+        "Quick Start for Students",
+        "1. Open PowerShell in the project folder and activate `.venv`: .\\.venv\\Scripts\\Activate.ps1\n"
+        "2. Run your first AI leaf check: python examples/image_demo.py --image examples/sample_inputs/sample_leaf_synthetic.png --detect\n"
+        "3. Try your laptop webcam: python examples/webcam_demo.py --camera 0 --detect\n"
+        "4. With Pluto drone Wi-Fi connected: python examples/pluto_demo.py --width 1280 --height 720 --detect",
     )
 
-    doc.add_heading("3. How the Pluto Drone Camera Provides Frames", level=1)
-    doc.add_paragraph(
-        "The Pluto drone's Wi-Fi camera module sends compressed video over Wi-Fi. The `plutocam` CLI receives that "
-        "stream and pipes it into `ffmpeg`, which decodes raw uncompressed BGR24 pixel bytes. Python reads exact "
-        "Width x Height x 3 byte blocks, reshapes them into a NumPy array, and converts BGR to RGB for LeafGuard AI."
-    )
-
-    doc.add_heading("4. Preprocessing & Pretrained Models", level=1)
-    doc.add_paragraph(
-        "Before entering the EfficientNet-B0 neural network, every image is resized to 256px, center-cropped to "
-        "224x224, scaled to [0, 1], and normalized using ImageNet mean/std. Transfer learning starts from ImageNet "
-        "visual features and fine-tunes two heads: a binary Leaf Gate and a 38-class Disease Head."
-    )
-
-    doc.add_heading("5. Understanding Metrics Simply", level=1)
+    doc.add_heading("1. Plain-English Glossary (Key Terms Made Simple)", level=1)
     _add_table(
         doc,
-        ["Metric", "Plain-English Meaning", "Example"],
+        ["Term", "Simple Meaning for Beginners"],
         [
-            ["Accuracy", "Overall percentage of correct predictions", "94.65% selective accuracy on controlled leaves"],
-            ["Precision", "When the model predicts Disease X, how often is it right?", "80.22% box precision at score >= 0.35"],
-            ["Recall", "Out of all true leaves/diseases, how many did we catch?", "99.09% field leaf recall"],
-            ["F1-Score", "Balanced harmonic mean of Precision and Recall", "64.89% selective macro F1 on field leaves"],
+            ["Artificial Intelligence (AI) & ML", "Teaching a computer to recognize patterns from examples instead of writing manual if/else rules."],
+            ["Computer Vision", "AI that looks at digital photos or video frames (grids of Red, Green, Blue pixel numbers)."],
+            ["Dataset & Labels", "A collection of photos (`Dataset`) where each photo has the right answer attached (`Label`, e.g., Tomato Early Blight)."],
+            ["Training vs Inference", "Training = studying thousands of examples to learn; Inference = taking the exam on a brand-new photo in ~28 ms."],
+            ["Transfer Learning", "Starting from a brain that already knows shapes/edges (ImageNet) and teaching it plant leaves — faster and more accurate."],
+            ["Epoch, Batch Size, LR, Loss", "Epoch = 1 full pass over training photos; Batch Size = photos studied together (32); LR = step size; Loss = mistake score we shrink."],
+            ["Out-of-Distribution (OOD)", "A plant or object the model never studied (e.g., Rice leaf or a mobile phone). A safe model says 'Unsupported' instead of guessing."],
         ],
     )
 
-    doc.add_heading("6. Lab Setup & Practical Exercises", level=1)
+    doc.add_heading("2. How LeafGuard AI & the Pluto Camera Work Together", level=1)
+    doc.add_picture(str(diag_pipe), width=Inches(6.5))
+    doc.add_paragraph(
+        "1. Pluto Drone Camera sends live video over Wi-Fi using the `plutocam` tool.\n"
+        "2. FFmpeg converts that compressed video into raw BGR24 pixel bytes (Blue, Green, Red).\n"
+        "3. OpenCV & Python convert BGR to RGB, resize to 224x224, and normalize colors.\n"
+        "4. SSDLite320 (optional `--detect`) draws green boxes around leaves.\n"
+        "5. EfficientNet-B0 checks: Is it a leaf? -> Is it Healthy or Unhealthy? -> Does it match 38 supported diseases?"
+    )
+
+    doc.add_heading("3. Which Datasets & Models Are Inside?", level=1)
+    doc.add_paragraph(
+        "LeafGuard AI learned from clean lab photos (PlantVillage), real outdoor farm photos (PlantDoc + PlantDoc-Object-Detection), "
+        "unseen Rice leaves (AgML Rice for safety testing), and everyday non-leaf objects (COCO phones, hands, tools)."
+    )
+    _add_table(
+        doc,
+        ["Metric", "What It Means Simply", "LeafGuard v3.0.0 Measured Score"],
+        [
+            ["Accuracy", "Out of 100 predictions, how many were right?", "94.65% on lab leaves | 93.10% Healthy/Unhealthy on real field leaves"],
+            ["Precision", "When AI says 'Leaf' or 'Disease X', how often is it right?", "80.22% box precision | 76.04% field selective disease accuracy"],
+            ["Recall", "Out of all real leaves present, how many did AI catch?", "99.09% field leaf recall | 100.00% lab leaf recall"],
+            ["Macro F1", "Balanced score across all rare and common diseases", "64.89% on real field leaves (up from 52.20% in v2)"],
+            ["OOD Rejection", "How often AI refuses an unseen plant (Rice) safely", "95.06% rejected as Unsupported (never forces wrong Tomato label)"],
+        ],
+    )
+
+    doc.add_heading("4. Complete Setup: From GitHub to Pluto Drone", level=1)
+    doc.add_picture(str(diag_flow), width=Inches(6.5))
     _add_code_block(
         doc,
-        "# 1. Activate environment\n"
-        ".\\.venv\\Scripts\\Activate.ps1\n\n"
-        "# 2. Exercise A: Single-image screening with bounding boxes\n"
-        "python examples/image_demo.py --image path/to/leaf.jpg --detect\n\n"
-        "# 3. Exercise B: Local webcam live screening\n"
+        "# 1. Download code from GitHub\n"
+        "git clone https://github.com/OmkarM9090/leaf_detetction_ML-Model.git\n"
+        "cd leaf_detetction_ML-Model\n\n"
+        "# 2. Install FFmpeg (Windows) & check it works\n"
+        "winget install Gyan.FFmpeg\n"
+        "ffmpeg -version\n\n"
+        "# 3. Setup Python environment & install libraries\n"
+        "python -m venv .venv\n"
+        ".\\.venv\\Scripts\\Activate.ps1\n"
+        "pip install -r requirements-client.txt\n"
+        "pip install plutocam",
+    )
+
+    doc.add_heading("5. Step-by-Step Practical Exercises", level=1)
+    _add_code_block(
+        doc,
+        "# Lab 1: Test a single photo (no drone needed)\n"
+        "python examples/image_demo.py --image examples/sample_inputs/sample_leaf_synthetic.png --detect\n"
+        "python examples/image_demo.py --image examples/sample_inputs/sample_non_leaf_geometric.png\n\n"
+        "# Lab 2: Live Laptop Webcam (press C to save photo+JSON, Q or ESC to quit)\n"
         "python examples/webcam_demo.py --camera 0 --interval 0.5 --detect\n\n"
-        "# 4. Exercise C: Recorded video replay\n"
-        "python examples/video_demo.py --video path/to/video.mp4 --show --detect\n\n"
-        "# 5. Exercise D: Live Pluto drone camera (when connected to Pluto Wi-Fi)\n"
+        "# Lab 3: Recorded Video Replay\n"
+        "python examples/video_demo.py --video your_leaf_video.mp4 --fps 3.0 --show --detect\n\n"
+        "# Lab 4: Live Pluto Drone Camera (connect PC to Pluto Wi-Fi first, props disarmed)\n"
         "python examples/pluto_demo.py --width 1280 --height 720 --interval 0.5 --detect",
     )
 
-    doc.add_heading("7. Explained Minimal Python Code", level=1)
+    doc.add_heading("6. Explained Python Code (Write Your Own Script in 5 Lines)", level=1)
     _add_code_block(
         doc,
         "from leafguard_sdk import LeafGuardClient\n\n"
         "client = LeafGuardClient(enable_detector=True)  # Loads EfficientNet-B0 + SSDLite320 once\n"
-        "result = client.predict_image('leaf.jpg')       # Resizes, normalizes, runs inference\n"
-        "print(result.status, result.health_status, result.crop, result.disease)",
+        "res = client.predict_image('leaf.jpg')          # Automatically resizes, normalizes, and checks OOD\n"
+        "print(res.status, res.health_status, res.crop, res.disease, res.disease_score)",
     )
 
-    doc.add_heading("8. Interpreting Results & Student Exercises", level=1)
-    doc.add_paragraph(
-        "• NON_LEAF: Object rejected (e.g., phone, hand, desk).\n"
-        "• LEAF_DETECTED + HEALTHY/UNHEALTHY + SUPPORTED: Confident match within 38 classes.\n"
-        "• UNSUPPORTED / UNCERTAIN: Unseen plant (e.g., Rice) or ambiguous spots — retake close-up photo.\n"
-        "Suggested Exercises: (1) Test a phone vs a real leaf; (2) Compare dark/blurry vs well-lit photos; "
-        "(3) Press 'C' to capture and inspect the saved JSON metadata; (4) Check why an unseen plant triggers UNSUPPORTED."
+    doc.add_heading("7. How to Read Outputs, Common Mistakes & Experiments", level=1)
+    _add_table(
+        doc,
+        ["Screen Output", "What It Means", "What You Should Do"],
+        [
+            ["NON_LEAF", "No real leaf detected (phone, hand, desk)", "Point camera at a plant leaf."],
+            ["LEAF_DETECTED + HEALTHY + SUPPORTED", "Leaf matches a healthy supported crop", "Record observation; no disease treatment needed."],
+            ["LEAF_DETECTED + UNHEALTHY + SUPPORTED", "Leaf shows symptoms matching a supported disease", "Read ICAR/APEDA guidance; confirm with an agronomist."],
+            ["UNSUPPORTED / UNCERTAIN", "Unseen crop (e.g. Rice) or blurry/dark photo", "Move closer in good light; do NOT guess disease."],
+        ],
     )
-
-    doc.add_heading("9. Responsible Agricultural AI & References", level=1)
     doc.add_paragraph(
-        "LeafGuard AI is a visual screening aid, not a replacement for an agronomist or Krishi Vigyan Kendra (KVK). "
-        "Never apply chemical sprays solely from an automated score.\n"
-        "References: Drona Aviation PROJECTS_WITH_PYTHON (github.com/DronaAviation/PROJECTS_WITH_PYTHON), "
-        "PlantVillage (CC0), PlantDoc (CC-BY-4.0), AgML Rice (CC-BY-4.0), ICAR/APEDA IPM portals."
+        "Common Mistakes: (1) Forgetting to add FFmpeg to PATH; (2) Trying `pluto_demo.py` before joining the Pluto Wi-Fi hotspot; "
+        "(3) Holding the leaf too far away or in heavy shadow.\n"
+        "Student Experiments: Compare predictions on a real leaf vs a phone screen; test dim vs bright lighting; press 'C' to inspect the saved JSON file.\n"
+        "Responsible Agricultural AI: LeafGuard AI is an educational screening aid — never spray pesticides based solely on an automated camera score; consult local KVK experts."
     )
 
     out = DOCS / "LeafGuard_Student_Lab_Manual.docx"
@@ -287,7 +464,9 @@ def build_student_manual() -> Path:
 
 
 if __name__ == "__main__":
-    p1 = build_integration_guide()
-    p2 = build_student_manual()
+    d1, d2 = generate_diagrams()
+    p1 = build_integration_guide(d1, d2)
+    p2 = build_student_manual(d1, d2)
+    print(f"Diagrams: {d1.name}, {d2.name}")
     print(f"Generated: {p1} ({p1.stat().st_size} bytes)")
     print(f"Generated: {p2} ({p2.stat().st_size} bytes)")
