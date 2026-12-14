@@ -136,3 +136,13 @@ def test_health_triage_aggregation() -> None:
     status_h, score_h = _compute_health_triage(torch.tensor([0.05, 0.05, 0.90]), classes, min_health_confidence=0.85)
     assert status_h == "HEALTHY"
     assert score_h >= 0.89
+
+
+def test_leaf_detector_interface() -> None:
+    from ml.detector import build_leaf_detector, detect_leaf_boxes
+
+    det = build_leaf_detector(pretrained_backbone=False)
+    det.eval()
+    img = Image.new("RGB", (320, 320), color=(40, 110, 40))
+    boxes = detect_leaf_boxes(det, img, score_threshold=0.99)
+    assert isinstance(boxes, list)
